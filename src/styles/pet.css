@@ -1,13 +1,170 @@
-/* Spike 占位，阶段 4+ 开始填充 */
-.app-root {
-  font-family: system-ui, -apple-system, sans-serif;
-  padding: 24px;
+/* =========================================================
+   Desktop Pet — 阶段 4 样式（commit 1: auth 部分）
+   LoginPanel / Header / Loading spinner / placeholder
+   ========================================================= */
+
+* {
+  box-sizing: border-box;
 }
 
-.api-debug {
-  background: #f4f4f4;
-  border: 1px solid #ddd;
-  padding: 12px;
+html,
+body {
+  margin: 0;
+  padding: 0;
+  font-family: system-ui, -apple-system, sans-serif;
+  background: transparent;
+}
+
+/* ---------- Loading / Shell ---------- */
+.app-loading {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.spinner {
+  width: 36px;
+  height: 36px;
+  border: 3px solid rgba(0, 0, 0, 0.15);
+  border-top-color: #4a90e2;
+  border-radius: 50%;
+  animation: spinner-rotate 0.8s linear infinite;
+}
+
+@keyframes spinner-rotate {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.app-shell {
+  min-height: 100vh;
+}
+
+.pet-placeholder {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  padding: 8px 12px;
+  background: rgba(255, 255, 255, 0.7);
+  border-radius: 6px;
+  font-size: 12px;
+  color: #555;
+}
+
+.app-header {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 12px;
+  background: rgba(255, 255, 255, 0.8);
+  border-radius: 999px;
+  font-size: 13px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+}
+
+.logout-btn {
+  border: none;
+  background: transparent;
+  color: #d0021b;
+  cursor: pointer;
+  font-size: 13px;
+  padding: 2px 6px;
   border-radius: 4px;
-  white-space: pre-wrap;
+}
+
+.logout-btn:hover {
+  background: rgba(208, 2, 27, 0.08);
+}
+
+/* ---------- LoginPanel ---------- */
+.login-panel {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 32px;
+}
+
+.login-title {
+  margin: 0;
+  font-size: 28px;
+}
+
+.login-subtitle {
+  margin: 0 0 16px;
+  color: #666;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 280px;
+}
+
+.field-label {
+  font-size: 13px;
+  color: #555;
+}
+
+.field input {
+  padding: 8px 12px;
+  font-size: 14px;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+}
+
+.field input[aria-invalid='true'] {
+  border-color: #d0021b;
+}
+
+.field-error {
+  font-size: 12px;
+  color: #d0021b;
+}
+
+.submit-error {
+  width: 280px;
+  padding: 8px 12px;
+  background: rgba(208, 2, 27, 0.08);
+  border: 1px solid rgba(208, 2, 27, 0.3);
+  border-radius: 6px;
+  color: #d0021b;
+  font-size: 13px;
+}
+
+.submit-btn {
+  width: 280px;
+  padding: 10px 12px;
+  background: #4a90e2;
+  color: #fff;
+  border: none;
+  border-radius: 6px;
+  font-size: 14px;
+  cursor: pointer;
+  margin-top: 8px;
+}
+
+.submit-btn:disabled {
+  background: #aaa;
+  cursor: not-allowed;
+}
+
+.mode-switch {
+  margin-top: 16px;
+  background: transparent;
+  border: none;
+  color: #4a90e2;
+  cursor: pointer;
+  font-size: 13px;
+  text-decoration: underline;
 }
