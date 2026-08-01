@@ -1,0 +1,55 @@
+# 领域词汇表 — Desktop Pet
+
+> **用途**：项目内部统一术语。每个 Slice 会话开工前必读，避免不同阶段对同一概念用不同名字。
+> **维护规则**：
+> - 新增术语直接加到「当前术语」段
+> - 术语改名（rename）必须在「术语演进历史」段记录旧名 → 新名 + 触发原因 + 影响文件数
+> - 「当前术语」段不允许出现"代码中从未被引用"的死术语（阶段完工自检会 grep 验证）
+
+---
+
+## 当前术语
+
+| 术语 | 全称/缩写 | 定义 | 首次出现 |
+|---|---|---|---|
+| MoodSnapshot | — | 心情快照 `{ value: number; lastUpdated: number }`。后端**唯一**持久化的心情数据格式，衰减值由前端读取时算出，后端永不算 | Spike |
+| VisualState | — | 桌宠视觉状态枚举：`'idle' \| 'dragging' \| 'falling' \| 'sleeping' \| 'petted'`（共 5 种）。CSS 动画和 className 切换基于此字段 | Spike |
+| PetState | — | 前端持有的完整宠物状态对象：`{ visualState, position, velocity, moodSnapshot, lastInteractionAt }`。多标签同步与状态机共用的统一形状 | Spike |
+| PetPosition | — | `{ x: number; y: number }`，CSS transform 的位移量（px） | Spike |
+| PetVelocity | — | `{ vx: number; vy: number }`，px/s。物理积分输入/输出 | Spike |
+| TabMessage | — | 多标签通信的 discriminated union，4 个 kind：`hello` / `state-request` / `state-response` / `state-update` | Spike |
+| TabId | — | 单个浏览器标签页的唯一字符串标识（uuid 或 timestamp+rand）。`TabMessage` 用它过滤自身回声、定位 `state-response` 接收方 | Spike |
+| ServerTime | — | 后端 `Date.now()` 返回的毫秒时间戳。所有 API 响应都附带，客户端用作衰减基准以避免时钟漂移 | Spike（设计）/ 阶段 3（实现） |
+| 显著事件 | Significant Event | 触发后端写入的事件白名单，目前为：**drag end / 用户互动提升心情 / page hide**。非显著事件（拖拽中、状态机内部切换）不写后端 | 设计 / 阶段 8 实现 |
+| Anchor / 锚点 | lastUpdated Anchor | 后端只存"最后更新的快照"+ 时间戳的存储模式。读取时由 `computeMood(snapshot, now)` 算当前值，避免后台 Job | Spike |
+| BroadcastChannel | — | 浏览器原生同源跨标签通信 API。本项目 channel name = `'desktop-pet-sync'`。SSE/WebSocket/SharedWorker 均不采用 | Spike |
+| sendBeacon | — | 浏览器在 `pagehide` / `visibilitychange:hidden` 时用于".fire and forget" 网络请求的 API。本项目的兜底后端写入通道 | 设计 / 阶段 8 实现 |
+| PetStateResponse | — | `GET /api/pet/state` 响应体类型：`{ posX, posY, mood: MoodSnapshot, serverTime }` | Spike |
+| PetStateRequest | — | `PUT /api/pet/state` 请求体类型：`{ posX, posY, moodValue }`。注意只发 value，不发 lastUpdated（lastUpdated 由服务端时钟覆盖） | Spike |
+| PetStatePutResponse | — | `PUT /api/pet/state` 响应体：`{ mood: MoodSnapshot, serverTime }`。客户端拿到后即拥有"真相来源" | Spike |
+| PhysicsState | — | 物理积分输入：`{ x, y, vx, vy }`。比 PetState 简化，不含 mood 和 visualState | Spike |
+| PhysicsBounds | — | 物理积分输入：`{ w, h, size }`，分别为视口宽高和宠物尺寸（碰撞用） | Spike |
+| SETTLE_THRESHOLD | — | 常量（默认 50）。落地后 `|vy|` 小于它即归零并判定 `settled=true`，状态切回 idle | Spike |
+| Leader Election | — | 多标签选主协议。**本项目明确不采用**：单用户场景不存在真并发，用 last-writer-wins + 时间戳即可（见 ADR-0006） | Spike（明确否定） |
+| SETTLE / settled | — | `stepPhysics` 返回的布尔字段。true 表示物体已停止（速度归零且在地面），调用方据此把 `visualState` 从 `falling` 切回 `idle` | Spike |
+
+---
+
+## 术语演进历史
+
+| 变更日期 | 旧术语 | 新术语 | 原因 | 影响范围 |
+|---|---|---|---|---|
+| （暂无变更）| | | | |
+
+---
+
+## 关键决策术语对照（→ ADR）
+
+| 决策 | 术语 | ADR |
+|---|---|---|
+| 用 TypeScript 全栈 + React + Hono + SQLite | （无新术语） | [ADR-0001](docs/adr/0001-技术栈选择.md) |
+| `shared/` 目录是前后端共享纯逻辑内核 | Anchor / 纯函数 / MoodSnapshot / PhysicsState | [ADR-0002](docs/adr/0002-shared-目录为前后端共享纯逻辑内核.md) |
+| 多标签同步用 BroadcastChannel 而非 SharedWorker | BroadcastChannel / TabMessage / TabId | [ADR-0003](docs/adr/0003-多标签同步用-BroadcastChannel-而非-SharedWorker.md) |
+| 心情衰减用纯函数快照而非后台 Job | MoodSnapshot / Anchor / ServerTime | [ADR-0004](docs/adr/0004-心情衰减用纯函数快照而非后台-Job.md) |
+| 物理实现手写欧拉积分而非第三方引擎 | PhysicsState / PhysicsBounds / SETTLE_THRESHOLD | [ADR-0005](docs/adr/0005-物理实现手写欧拉积分而非第三方引擎.md) |
+| 不做 leader election，采用 last-writer-wins | Leader Election（明确不采用） | [ADR-0006](docs/adr/0006-不做-leader-election-采用-last-writer-wins.md) |
