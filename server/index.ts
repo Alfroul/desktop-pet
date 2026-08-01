@@ -18,7 +18,6 @@ initSchema(db)
 const store = createStore(db)
 
 if (!process.env.JWT_SECRET) {
-  // eslint-disable-next-line no-console
   console.error(
     'JWT_SECRET environment variable is required (see .env.example). Server will not start.',
   )

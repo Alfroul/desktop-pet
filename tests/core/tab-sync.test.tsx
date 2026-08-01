@@ -226,6 +226,34 @@ describe('useTabSync', () => {
     expect(apiB.getState().moodSnapshot).toEqual({ value: 95, lastUpdated: 2500 })
   })
 
+  it('state-response reflects state changes BEFORE the new tab mounts (no stale closure)', () => {
+    // P1-2 回归测试：mount-only effect 的 listener 通过 ref 调到最新的 handleMessage，
+    // 否则 A mount 后 INTERACTION 提升的心情（80 → 82，idle → petted）不会被传给
+    // 后来的 B —— B 拿到的会是 A 初始的陈旧 state。
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(1000))
+
+    // A 先 mount，初始 mood=80、visualState=idle
+    const apiA = renderHarness(makeInitialState({ moodSnapshot: { value: 80, lastUpdated: 1000 } }))
+
+    // A 互动 → mood 80 → 82、visualState idle → petted
+    act(() => {
+      apiA.dispatch({ type: 'INTERACTION' })
+    })
+    expect(apiA.getState().moodSnapshot.value).toBe(82)
+    expect(apiA.getState().visualState).toBe('petted')
+
+    // 推进一点时间，避免和 B 的 mount 同 tick
+    vi.setSystemTime(new Date(2000))
+
+    // B 现在 mount，发 hello + state-request
+    const apiB = renderHarness(makeInitialState({ moodSnapshot: { value: 50, lastUpdated: 1000 } }))
+
+    // 关键断言：B 拿到 A 操作后的最新状态（82 / petted），不是 A 的初始状态（80 / idle）
+    expect(apiB.getState().moodSnapshot.value).toBe(82)
+    expect(apiB.getState().visualState).toBe('petted')
+  })
+
   it('does not broadcast state-update on first mount (only hello + state-request)', () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date(5000))

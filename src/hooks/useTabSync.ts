@@ -69,6 +69,10 @@ export function useTabSync({ state, dispatch }: UseTabSyncArgs): UseTabSyncResul
   const firstRenderRef = useRef(true)
   // 标记"下一次 state 变化是由远端消息触发的"——避免 B 收到 A 的广播后又向网络回放一次
   const isApplyingRemoteRef = useRef(false)
+  // 最新 handleMessage 的 ref，规避 effect 用空 deps mount 一次导致的 stale closure：
+  // 否则 A 的 state 在 mount 后变化，再收到新标签 B 的 hello/state-request 时，
+  // 回应的 state-response 用的还是 A mount 时的初始 state。
+  const handleMessageRef = useRef<(msg: TabMessage, selfTabId: string) => void>(() => {})
 
   // 把 toBroadcast / fingerprint 暴露给 broadcastUpdate，避免闭包陈旧
   const broadcastUpdate = useCallback((nextState: PetState) => {
@@ -88,7 +92,7 @@ export function useTabSync({ state, dispatch }: UseTabSyncArgs): UseTabSyncResul
   // mount 时建立通道 + 握手；unmount 时关闭
   useEffect(() => {
     const channel = createTabChannel((msg) => {
-      handleMessage(msg, channel.tabId)
+      handleMessageRef.current(msg, channel.tabId)
     })
     channelRef.current = channel
 
@@ -100,11 +104,10 @@ export function useTabSync({ state, dispatch }: UseTabSyncArgs): UseTabSyncResul
       channel.close()
       channelRef.current = null
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // 入站消息处理（写在组件函数体内，引用最新的 state/dispatch；通过闭包传给 createTabChannel）
-  function handleMessage(msg: TabMessage, selfTabId: string) {
+  // 入站消息处理（每次渲染重新创建闭包以捕获最新 state；通过 ref 暴露给 mount-only effect）
+  handleMessageRef.current = function handleMessage(msg: TabMessage, selfTabId: string) {
     switch (msg.kind) {
       case 'hello':
       case 'state-request': {
