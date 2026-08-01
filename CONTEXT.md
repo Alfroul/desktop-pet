@@ -32,6 +32,7 @@
 | SETTLE_THRESHOLD | — | 常量（默认 50）。落地后 `|vy|` 小于它即归零并判定 `settled=true`，状态切回 idle | Spike |
 | Leader Election | — | 多标签选主协议。**本项目明确不采用**：单用户场景不存在真并发，用 last-writer-wins + 时间戳即可（见 ADR-0006） | Spike（明确否定） |
 | SETTLE / settled | — | `stepPhysics` 返回的布尔字段。true 表示物体已停止（速度归零且在地面），调用方据此把 `visualState` 从 `falling` 切回 `idle` | Spike |
+| sampleDragVelocity | — | `shared/physics.ts` 的纯函数。从最近 100ms 的指针位置样本（`{x, y, t}[]`）取首尾两点算平均速度（px/s），用于拖拽释放时给 `stepPhysics` 提供初速度。样本不足 2 个返回 `{0, 0}` | 阶段 2 |
 
 ---
 
