@@ -1,0 +1,13 @@
+/* Spike 占位，阶段 4+ 开始填充 */
+.app-root {
+  font-family: system-ui, -apple-system, sans-serif;
+  padding: 24px;
+}
+
+.api-debug {
+  background: #f4f4f4;
+  border: 1px solid #ddd;
+  padding: 12px;
+  border-radius: 4px;
+  white-space: pre-wrap;
+}
