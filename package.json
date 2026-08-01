@@ -10,7 +10,8 @@
     "build": "tsc && vite build",
     "test": "vitest run",
     "test:core": "vitest run tests/core",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint ."
   },
   "dependencies": {
     "@hono/node-server": "^1.13.7",
