@@ -33,6 +33,14 @@
 | Leader Election | — | 多标签选主协议。**本项目明确不采用**：单用户场景不存在真并发，用 last-writer-wins + 时间戳即可（见 ADR-0006） | Spike（明确否定） |
 | SETTLE / settled | — | `stepPhysics` 返回的布尔字段。true 表示物体已停止（速度归零且在地面），调用方据此把 `visualState` 从 `falling` 切回 `idle` | Spike |
 | sampleDragVelocity | — | `shared/physics.ts` 的纯函数。从最近 100ms 的指针位置样本（`{x, y, t}[]`）取首尾两点算平均速度（px/s），用于拖拽释放时给 `stepPhysics` 提供初速度。样本不足 2 个返回 `{0, 0}` | 阶段 2 |
+| AuthContext / AuthProvider | — | 前端全局认证状态的 React Context。AuthProvider 在 mount 时调 `fetchMe()`，根据结果 setUser；提供 `login` / `register` / `logout`。`useAuth()` 必须在 Provider 内调用 | 阶段 4 |
+| LoginPanel | — | 登录/注册表单组件。本地校验（username 1-32、password ≥6）+ 模式切换 + 服务端错误显示，调用 `useAuth()` 的 `login` / `register` | 阶段 4 |
+| DesktopPet | — | 桌宠主组件，组合 `usePetReducer` + `PetVisual` + `MoodBar`。1s tick 刷新心情显示，onClick dispatch `INTERACTION`。本阶段不接 backend | 阶段 4 |
+| PetVisual | — | 纯视觉 `<button>`：根据 `visualState` / `moodLevel` 切 className（CSS 动画驱动），用 `transform: translate()` 定位。无业务状态 | 阶段 4 |
+| MoodBar | — | 心情值显示条，宽度按 `value` 0-100 占比，固定在视口右下角 | 阶段 4 |
+| petReducer / usePetReducer | — | 桌宠状态机。`petReducer` 是纯函数（可独立单测），`usePetReducer` 用 `useReducer` 包装并附加两个副作用：30s 无互动 → `GO_SLEEP`，`petted` 1s → `BACK_TO_IDLE` | 阶段 4 |
+| PetAction | — | reducer 的 discriminated union，10 个 `type`：`DRAG_START` / `DRAG_MOVE` / `DRAG_END` / `PHYSICS_TICK`（阶段 5 实现，当前 no-op）/ `INTERACTION` / `GO_SLEEP` / `WAKE_UP` / `BACK_TO_IDLE` / `PERSISTED_STATE_LOADED` / `TAB_UPDATE` | 阶段 4 |
+| UnauthorizedError | — | `src/lib/api.ts` 的 `fetchJson` 在 401 时清 token 后抛出的标记错误，供上层（AuthProvider 观察到 user=null）路由到登录页 | 阶段 4 |
 
 ---
 

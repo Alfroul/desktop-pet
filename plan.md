@@ -250,7 +250,7 @@ desktop-pet/
 | 阶段 1 | Spike | 架构骨架 + CONTEXT.md + ADR | 全仓库骨架文件 | ✅ 已完成 |
 | 阶段 2 | Slice | shared/ 纯逻辑（心情衰减+物理积分） | `shared/`、`tests/core/` | ✅ 已完成 |
 | 阶段 3 | Slice | 后端完整（DB+auth+pet state） | `server/`、`tests/core/` | ✅ 已完成 |
-| 阶段 4 | Slice | 前端 auth+宠物视觉+状态机（idle/sleeping/petted） | `src/components/`、`src/context/`、`src/hooks/usePetReducer.ts` | ⬜ 未开始 |
+| 阶段 4 | Slice | 前端 auth+宠物视觉+状态机（idle/sleeping/petted） | `src/components/`、`src/context/`、`src/hooks/usePetReducer.ts` | ✅ 已完成 |
 | **M2 — 交互** | | | | |
 | 阶段 5 | Slice | 拖拽交互 + 物理下落（rAF+stepPhysics） | `src/hooks/useDragInteraction.ts`、`src/hooks/usePhysicsLoop.ts`、`src/components/DesktopPet.tsx` | ⬜ 未开始 |
 | 阶段 6 | Slice | 心情系统接入（显示+互动恢复+视觉色调） | `src/hooks/useMoodSync.ts`、`src/components/MoodBar.tsx`、`src/styles/pet.css` | ⬜ 未开始 |
