@@ -1,12 +1,12 @@
 /**
  * src/App.tsx — 路由（登录页 vs 主页）
  *
- * AuthProvider 最外层；user=null→LoginPanel。
+ * AuthProvider 最外层；user=null→LoginPanel，user!=null→DesktopPet。
  * loading 中显示极简 spinner，避免 LoginPanel 闪现。
- * 桌宠组件在阶段 4 commit 2 接入。
  */
 import { AuthProvider, useAuth } from './context/AuthContext'
 import { LoginPanel } from './components/LoginPanel'
+import { DesktopPet } from './components/DesktopPet'
 
 function Header() {
   const { user, logout } = useAuth()
@@ -33,11 +33,7 @@ function Root() {
   return (
     <div className="app-shell">
       <Header />
-      {user ? (
-        <div className="pet-placeholder">已登录（桌宠组件待实现）</div>
-      ) : (
-        <LoginPanel />
-      )}
+      {user ? <DesktopPet /> : <LoginPanel />}
     </div>
   )
 }

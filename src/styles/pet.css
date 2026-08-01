@@ -1,6 +1,8 @@
 /* =========================================================
-   Desktop Pet — 阶段 4 样式（commit 1: auth 部分）
-   LoginPanel / Header / Loading spinner / placeholder
+   Desktop Pet — 阶段 4 样式
+   - 5 种视觉状态（idle/dragging/falling/sleeping/petted）的动画
+   - 心情色调（low/mid/high）
+   - LoginPanel / MoodBar / Header 等周边
    ========================================================= */
 
 * {
@@ -13,6 +15,142 @@ body {
   padding: 0;
   font-family: system-ui, -apple-system, sans-serif;
   background: transparent;
+}
+
+/* ---------- 桌宠本体 ---------- */
+.pet {
+  position: fixed;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  user-select: none;
+  will-change: transform;
+  transition: filter 200ms ease;
+}
+
+.pet:focus-visible {
+  outline: 2px solid #4a90e2;
+  outline-offset: 4px;
+  border-radius: 50%;
+}
+
+.pet-emoji {
+  font-size: 56px;
+  line-height: 1;
+  display: block;
+}
+
+/* ---------- 视觉状态动画 ---------- */
+.pet-idle {
+  animation: pet-bob 3s ease-in-out infinite;
+}
+
+@keyframes pet-bob {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 0 -2px;
+  }
+}
+
+.pet-dragging {
+  scale: 1.1;
+  cursor: grabbing;
+}
+
+.pet-falling {
+  /* 阶段 5 调整 */
+  scale: 1;
+}
+
+.pet-sleeping {
+  opacity: 0.7;
+  animation: pet-snore 3.5s ease-in-out infinite;
+}
+
+@keyframes pet-snore {
+  0%,
+  100% {
+    scale: 1;
+    opacity: 0.7;
+  }
+  50% {
+    scale: 1.06;
+    opacity: 0.55;
+  }
+}
+
+.pet-petted {
+  animation: pet-happy 1s ease-in-out 1;
+}
+
+@keyframes pet-happy {
+  0% {
+    scale: 1;
+  }
+  50% {
+    scale: 1.2;
+  }
+  100% {
+    scale: 1;
+  }
+}
+
+/* ---------- 心情色调（叠加在 idle 之上） ---------- */
+.mood-low {
+  filter: hue-rotate(180deg) saturate(0.8);
+}
+
+.mood-mid {
+  filter: none;
+}
+
+.mood-high {
+  filter: drop-shadow(0 0 6px rgba(255, 140, 0, 0.4));
+}
+
+/* ---------- MoodBar ---------- */
+.mood-hud {
+  position: fixed;
+  bottom: 16px;
+  right: 16px;
+  width: 180px;
+  pointer-events: none;
+}
+
+.mood-bar {
+  position: relative;
+  height: 18px;
+  background: rgba(0, 0, 0, 0.08);
+  border-radius: 9px;
+  overflow: hidden;
+  font-size: 11px;
+  color: #333;
+}
+
+.mood-bar-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: linear-gradient(90deg, #4a90e2 0%, #f5a623 66%, #d0021b 100%);
+  transition: width 250ms ease;
+}
+
+.mood-bar-label {
+  position: relative;
+  display: block;
+  text-align: center;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+  mix-blend-mode: difference;
+  color: #fff;
 }
 
 /* ---------- Loading / Shell ---------- */
@@ -41,17 +179,6 @@ body {
 
 .app-shell {
   min-height: 100vh;
-}
-
-.pet-placeholder {
-  position: fixed;
-  bottom: 24px;
-  right: 24px;
-  padding: 8px 12px;
-  background: rgba(255, 255, 255, 0.7);
-  border-radius: 6px;
-  font-size: 12px;
-  color: #555;
 }
 
 .app-header {
