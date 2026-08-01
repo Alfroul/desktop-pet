@@ -30,6 +30,13 @@ function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value)
 }
 
+/**
+ * 服务端对 posX / posY 的硬上限。客户端 useDragInteraction 已 clamp 到视口，
+ * 此处仅作 API 防御（恶意/陈旧客户端 PUT 越界值时拒绝）。
+ * 10000 覆盖 8K 显示器（7680）+ 充裕余量；客户端用真实视口。
+ */
+const POSITION_MAX = 10_000
+
 export function createPetRoutes(store: DbStore) {
   const petRoutes = new Hono<AppEnv>()
 
@@ -61,6 +68,18 @@ export function createPetRoutes(store: DbStore) {
     }
     if (body.posY !== undefined && !isFiniteNumber(body.posY)) {
       return c.json<ErrorResponse>({ error: 'posY must be a finite number' }, 400)
+    }
+    if (typeof body.posX === 'number' && (body.posX < 0 || body.posX > POSITION_MAX)) {
+      return c.json<ErrorResponse>(
+        { error: `posX must be within [0, ${POSITION_MAX}]` },
+        400,
+      )
+    }
+    if (typeof body.posY === 'number' && (body.posY < 0 || body.posY > POSITION_MAX)) {
+      return c.json<ErrorResponse>(
+        { error: `posY must be within [0, ${POSITION_MAX}]` },
+        400,
+      )
     }
     if (body.moodValue !== undefined && !isFiniteNumber(body.moodValue)) {
       return c.json<ErrorResponse>({ error: 'moodValue must be a finite number' }, 400)

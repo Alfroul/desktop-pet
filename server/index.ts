@@ -29,7 +29,8 @@ const app = new Hono()
 app.use(
   '*',
   cors({
-    origin: 'http://localhost:5173',
+    // 默认对齐 Vite dev server；部署到其他 origin 时通过 env 覆盖。
+    origin: process.env.CORS_ORIGIN || 'http://localhost:5173',
     credentials: true,
   }),
 )

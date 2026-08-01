@@ -43,7 +43,7 @@ export interface PetState {
  *
  * 与 PetState 的区别：多一个 `timestamp` 字段，用作 last-writer-wins 仲裁
  * （见 ADR-0006）。timestamp 由发送方写入（Date.now()），接收方 reducer 比较
- * 自己的 lastAppliedBroadcastTs 与 incoming.timestamp，只接受更新的。
+ * 自己的 lastBroadcastTs 与 incoming.timestamp，只接受更新的。
  *
  * 字段是 PetState 的超集（除 timestamp 外一一对应），便于从 PetState 直接构造。
  */

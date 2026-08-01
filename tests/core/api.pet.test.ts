@@ -179,6 +179,24 @@ describe('PUT /api/pet/state', () => {
     expect(res.status).toBe(400)
   })
 
+  it('returns 400 when posX is out of range', async () => {
+    const res = await testApp.app.request('/api/pet/state', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', ...bearer(token) },
+      body: JSON.stringify({ posX: 99_999 }),
+    })
+    expect(res.status).toBe(400)
+  })
+
+  it('returns 400 when posY is negative', async () => {
+    const res = await testApp.app.request('/api/pet/state', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', ...bearer(token) },
+      body: JSON.stringify({ posY: -1 }),
+    })
+    expect(res.status).toBe(400)
+  })
+
   it('returns 400 on invalid JSON body', async () => {
     const res = await testApp.app.request('/api/pet/state', {
       method: 'PUT',
