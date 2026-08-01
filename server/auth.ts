@@ -2,7 +2,10 @@
  * server/auth.ts — JWT 签发/校验 + bcrypt + Hono auth middleware
  *
  * 设计要点：
- * - JWT_SECRET 通过环境变量注入；缺失时回退到 dev 占位符（仅本地开发）。
+ * - JWT_SECRET 通过环境变量注入；缺失时 module load 即 throw（fail-fast），
+ *   防止 silently 用源码里写死的弱密钥签发所有 JWT。
+ *   server/index.ts 在 boot 时再检查一次，给出更友好的启动错误。
+ *   测试环境通过 vite.config.ts 的 test.env 注入。
  * - authMiddleware 把 `{ userId, username }` 注入到 Hono Context Variables，
  *   下游路由通过 `c.get('user')` 类型安全读取。
  * - `AppEnv` 是后端所有 Hono 实例共享的 Env 类型。
@@ -11,7 +14,15 @@ import bcrypt from 'bcryptjs'
 import jwt, { type JwtPayload } from 'jsonwebtoken'
 import type { Context, Next } from 'hono'
 
-const JWT_SECRET = process.env.JWT_SECRET || 'dev-secret-change-me'
+const jwtSecretInput = process.env.JWT_SECRET
+if (!jwtSecretInput) {
+  throw new Error(
+    'JWT_SECRET environment variable is required. Copy .env.example to .env and set it.',
+  )
+}
+// 单独声明为 string，让所有后续函数能拿到 narrowed 类型
+// （直接对 process.env.X 做 narrowing 不会跨函数保留，因为 TS 视 env 在执行中可变）
+const JWT_SECRET: string = jwtSecretInput
 
 export interface AuthUser {
   userId: number

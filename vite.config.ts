@@ -30,5 +30,11 @@ export default defineConfig({
     globals: true,
     environment: 'jsdom',
     setupFiles: ['./tests/setup.ts'],
+    env: {
+      // server/auth.ts 在 module load 时对 JWT_SECRET fail-fast。
+      // 测试通过 buildApp() 直接 import auth.ts，需在测试进程启动前注入 secret，
+      // 否则任何 API 测试 import buildApp 时就会抛错。
+      JWT_SECRET: 'test-jwt-secret-not-for-production',
+    },
   },
 })
