@@ -14,9 +14,16 @@
  *   - DRAG_END 用 SETTLE_THRESHOLD 判定释放速度是否接近 0
  *   - PHYSICS_TICK 调 stepPhysics 后再 clampPosition 防御 resize 时越界
  *   - sleeping timer 仅在 idle 时启用（避免 dragging/falling 中被误触发）
+ *
+ * 阶段 6 设计：
+ *   - INTERACTION / DRAG_END 调 applyMoodDelta 写新快照（互动恢复心情，约束 2）
+ *   - 心情永不在 reducer 中自动衰减（衰减由 useMoodSync 用 computeMood 读取时算）
+ *   - bump 量：INTERACTION +2（点击/抚摸）、DRAG_END +1（拖拽小幅恢复）
+ *   - applyMoodDelta 内部基于 computeMood 后的当前值加 delta，避免「老快照 + delta」错误
  */
 import { useEffect, useReducer } from 'react'
 import { SETTLE_THRESHOLD, SLEEP_TIMEOUT_MS } from '@shared/constants'
+import { applyMoodDelta } from '@shared/mood'
 import { clampPosition, stepPhysics, type PhysicsBounds } from '@shared/physics'
 import type { PetPosition, PetState, PetVelocity, VisualState } from '@shared/types'
 
@@ -61,13 +68,16 @@ export function petReducer(state: PetState, action: PetAction): PetState {
 
     case 'DRAG_END': {
       // 即使不在 dragging（理论上不该发生），也按 release 处理：依据 velocity 决定 idle / falling
+      const dragEndNow = Date.now()
+      const moodAfterDrag = applyMoodDelta(state.moodSnapshot, 1, dragEndNow)
       if (isVelocityNearZero(action.velocity)) {
         return {
           ...state,
           visualState: 'idle',
           position: action.position,
           velocity: { vx: 0, vy: 0 },
-          lastInteractionAt: Date.now(),
+          lastInteractionAt: dragEndNow,
+          moodSnapshot: moodAfterDrag,
         }
       }
       return {
@@ -75,7 +85,8 @@ export function petReducer(state: PetState, action: PetAction): PetState {
         visualState: 'falling',
         position: action.position,
         velocity: action.velocity,
-        lastInteractionAt: Date.now(),
+        lastInteractionAt: dragEndNow,
+        moodSnapshot: moodAfterDrag,
       }
     }
 
@@ -109,10 +120,11 @@ export function petReducer(state: PetState, action: PetAction): PetState {
 
     case 'INTERACTION': {
       const now = Date.now()
+      const moodSnapshot = applyMoodDelta(state.moodSnapshot, 2, now)
       if (state.visualState === 'sleeping') {
-        return { ...state, visualState: 'idle', lastInteractionAt: now }
+        return { ...state, visualState: 'idle', lastInteractionAt: now, moodSnapshot }
       }
-      return { ...state, visualState: 'petted', lastInteractionAt: now }
+      return { ...state, visualState: 'petted', lastInteractionAt: now, moodSnapshot }
     }
 
     case 'GO_SLEEP':

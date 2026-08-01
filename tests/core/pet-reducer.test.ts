@@ -3,8 +3,13 @@
  *
  * 直接调 reducer（不渲染组件）。覆盖完整 PetAction 行为。
  * 注意：DRAG_MOVE 不在 reducer 内 clamp（useDragInteraction 已 clamp，reducer 信任入参）。
+ *
+ * 阶段 6：新增 INTERACTION / DRAG_END 的 mood bump 行为覆盖。
+ *   - bump 量：INTERACTION +2、DRAG_END +1
+ *   - 用 fake timers 锁 Date.now() 避免衰减污染断言
+ *   - 「mood 已衰减到 0」用「快照 value=100 + 时间前进 10 小时」模拟
  */
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { petReducer } from '../../src/hooks/usePetReducer'
 import type { PetState } from '@shared/types'
 
@@ -284,5 +289,88 @@ describe('PHYSICS_TICK', () => {
     })
     expect(after.position.x).toBeLessThanOrEqual(BOUNDS.w - BOUNDS.size)
     expect(after.position.x).toBeGreaterThanOrEqual(0)
+  })
+})
+
+describe('INTERACTION / DRAG_END mood bump (阶段 6)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(1000))
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('INTERACTION bumps mood by +2 (based on current computeMood value)', () => {
+    const before = makeState({
+      visualState: 'idle',
+      moodSnapshot: { value: 80, lastUpdated: 1000 },
+    })
+    const after = petReducer(before, { type: 'INTERACTION' })
+    expect(after.moodSnapshot).toEqual({ value: 82, lastUpdated: 1000 })
+  })
+
+  it('INTERACTION from sleeping bumps mood and wakes to idle', () => {
+    const before = makeState({
+      visualState: 'sleeping',
+      moodSnapshot: { value: 80, lastUpdated: 1000 },
+    })
+    const after = petReducer(before, { type: 'INTERACTION' })
+    expect(after.visualState).toBe('idle')
+    expect(after.moodSnapshot).toEqual({ value: 82, lastUpdated: 1000 })
+  })
+
+  it('DRAG_END (settle to idle) bumps mood by +1', () => {
+    const before = makeState({
+      visualState: 'dragging',
+      moodSnapshot: { value: 80, lastUpdated: 1000 },
+    })
+    const after = petReducer(before, {
+      type: 'DRAG_END',
+      position: { x: 100, y: 100 },
+      velocity: { vx: 0, vy: 0 },
+    })
+    expect(after.visualState).toBe('idle')
+    expect(after.moodSnapshot).toEqual({ value: 81, lastUpdated: 1000 })
+  })
+
+  it('DRAG_END (transition to falling) also bumps mood by +1', () => {
+    const before = makeState({
+      visualState: 'dragging',
+      moodSnapshot: { value: 80, lastUpdated: 1000 },
+    })
+    const after = petReducer(before, {
+      type: 'DRAG_END',
+      position: { x: 100, y: 100 },
+      velocity: { vx: 100, vy: -50 },
+    })
+    expect(after.visualState).toBe('falling')
+    expect(after.moodSnapshot).toEqual({ value: 81, lastUpdated: 1000 })
+  })
+
+  it('repeated INTERACTION clamps mood to MOOD_MAX (100), not 101+', () => {
+    const before = makeState({
+      visualState: 'idle',
+      moodSnapshot: { value: 99, lastUpdated: 1000 },
+    })
+    const after1 = petReducer(before, { type: 'INTERACTION' }) // 99+2=101 → clamp 100
+    expect(after1.moodSnapshot.value).toBe(100)
+    // 再次 INTERACTION：当前 mood=100，+2=102 → clamp 100
+    const after2 = petReducer(after1, { type: 'INTERACTION' })
+    expect(after2.moodSnapshot.value).toBe(100)
+  })
+
+  it('INTERACTION when mood has decayed to 0 starts from current mood (0+2=2), not snapshot.value', () => {
+    // 快照 value=100，但 10 小时已过：computeMood = max(0, 100 - 10*10) = 0
+    const tenHoursMs = 10 * 3600 * 1000
+    vi.setSystemTime(new Date(1000 + tenHoursMs))
+    const before = makeState({
+      visualState: 'idle',
+      moodSnapshot: { value: 100, lastUpdated: 1000 },
+    })
+    const after = petReducer(before, { type: 'INTERACTION' })
+    // 0 + 2 = 2（不是 100+2 后 clamp，也不是 102）
+    expect(after.moodSnapshot.value).toBe(2)
+    expect(after.moodSnapshot.lastUpdated).toBe(1000 + tenHoursMs)
   })
 })

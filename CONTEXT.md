@@ -46,6 +46,10 @@
 | pointer capture | Pointer Capture API | 浏览器 PointerEvent API：`element.setPointerCapture(pointerId)` 锁定指针后，即便指针离开视口元素仍能收到 pointermove/pointerup。useDragInteraction 必备 | 阶段 5 |
 | position history | — | 拖拽期间最近 100ms 的指针位置样本队列 `{x,y,t}[]`，存在 useDragInteraction 的 ref 中。pointerUp 时传给 `sampleDragVelocity` 算释放速度 | 阶段 5 |
 | FLOOR_HIT_VX_FACTOR | — | 常量（默认 0.5）。stepPhysics 落地分支每次接触地面时 `vx *= FLOOR_HIT_VX_FACTOR`，模拟地面摩擦冲量。3 次撞地后 vx 衰减到 12.5%，让"被地面吸住"感强烈 | 阶段 5 |
+| useMoodSync | — | `src/hooks/useMoodSync.ts` 的心情显示 hook。输入 moodSnapshot，每秒调 `computeMood` 重算 `currentMood`；moodSnapshot 变化时立即重算（不等 tick）。不写后端、不写 BroadcastChannel（阶段 7-8 才接） | 阶段 6 |
+| currentMood | — | **计算值**：`computeMood(moodSnapshot, now)` 在调用时算出的当前心情（0-100）。每秒变化。区别于 `moodSnapshot.value`（**锚点**：写入时的值，永不主动改） | 阶段 6 |
+| moodLevel | — | **分级**：基于 `currentMood` 的视觉分级 `'low' \| 'mid' \| 'high'`，阈值 `<30 → low`、`30..70 → mid`、`>70 → high`（在 `useMoodSync` 内部，非 shared 常量）。驱动 PetVisual 的 filter 与 idle bob 速度、MoodBar 的 fill 渐变 | 阶段 6 |
+| applyMoodDelta | — | `shared/mood.ts` 纯函数 `applyMoodDelta(snapshot, delta, now)`：先 `computeMood` 拿到当前值再加 delta 后 `makeSnapshot`。reducer 在 INTERACTION(+2) / DRAG_END(+1) 用它写新快照。**关键**：基于 computeMood 后的值（不是 snapshot.value），所以「老快照 + 互动」不会回到 100 | 阶段 6 |
 
 ---
 

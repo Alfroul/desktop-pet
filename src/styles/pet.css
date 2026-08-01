@@ -51,6 +51,14 @@ body {
   animation: pet-bob 3s ease-in-out infinite;
 }
 
+/* idle 状态下根据 moodLevel 切换 bob 速度：低落→慢、开心→快（设计文档 §5 心情衍生视觉） */
+.pet-idle.mood-low {
+  animation-duration: 4.5s;
+}
+.pet-idle.mood-high {
+  animation-duration: 1.5s;
+}
+
 @keyframes pet-bob {
   0%,
   100% {
@@ -116,15 +124,15 @@ body {
 
 /* ---------- 心情色调（叠加在 idle 之上） ---------- */
 .mood-low {
-  filter: hue-rotate(180deg) saturate(0.8);
+  filter: hue-rotate(180deg) brightness(0.8);
 }
 
 .mood-mid {
-  filter: none;
+  filter: hue-rotate(0deg);
 }
 
 .mood-high {
-  filter: drop-shadow(0 0 6px rgba(255, 140, 0, 0.4));
+  filter: hue-rotate(-15deg) saturate(1.3);
 }
 
 /* ---------- MoodBar ---------- */
@@ -144,13 +152,35 @@ body {
   overflow: hidden;
   font-size: 11px;
   color: #333;
+  animation: mood-bar-pulse 2.4s ease-in-out infinite;
+}
+
+@keyframes mood-bar-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.02);
+  }
 }
 
 .mood-bar-fill {
   position: absolute;
   inset: 0 auto 0 0;
-  background: linear-gradient(90deg, #4a90e2 0%, #f5a623 66%, #d0021b 100%);
   transition: width 250ms ease;
+}
+
+.mood-bar-low .mood-bar-fill {
+  background: linear-gradient(90deg, #6b7a8f 0%, #8aa0bd 100%);
+}
+
+.mood-bar-mid .mood-bar-fill {
+  background: linear-gradient(90deg, #f5d76e 0%, #f5a623 100%);
+}
+
+.mood-bar-high .mood-bar-fill {
+  background: linear-gradient(90deg, #f5a623 0%, #d0021b 100%);
 }
 
 .mood-bar-label {
