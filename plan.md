@@ -191,6 +191,7 @@ desktop-pet/
 - `0004-心情衰减用纯函数快照而非后台-Job.md`
 - `0005-物理实现手写欧拉积分而非第三方引擎.md`
 - `0006-不做-leader-election-采用-last-writer-wins.md`
+- `0007-fetch-keepalive-替代-sendBeacon.md` — 阶段 10 补：keepalive flush 兜底卸载写入的决策
 
 ---
 
@@ -258,7 +259,7 @@ desktop-pet/
 | 阶段 7 | Slice | 多标签同步（BroadcastChannel 协议） | `src/hooks/useTabSync.ts`、`src/lib/tabChannel.ts`、`shared/types.ts` | ✅ 已完成 |
 | 阶段 8 | Slice | 后端状态同步（debounced PUT+sendBeacon） | `src/hooks/useBackendSync.ts`、`src/lib/api.ts` | ✅ 已完成 |
 | **M4 — 交付** | | | | |
-| 阶段 9 | Review | 全局审查（产出 `docs/reviews/REVIEW-9.md`） | — | ⬜ 未开始 |
+| 阶段 9 | Review | 全局审查（产出 `docs/reviews/REVIEW-9.md`） | — | ✅ 已完成 |
 | 阶段 10 | 批量修复与收尾交付 | 修 P0/P1 + README + DESIGN.md + CHANGELOG + tag | 全仓库散点修改 | ⬜ 未开始 |
 
 ---

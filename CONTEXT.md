@@ -23,7 +23,7 @@
 | 显著事件 | Significant Event | 触发后端写入的事件白名单，目前为：**drag end / 用户互动提升心情 / page hide**。非显著事件（拖拽中、状态机内部切换）不写后端 | 设计 / 阶段 8 实现 |
 | Anchor / 锚点 | lastUpdated Anchor | 后端只存"最后更新的快照"+ 时间戳的存储模式。读取时由 `computeMood(snapshot, now)` 算当前值，避免后台 Job | Spike |
 | BroadcastChannel | — | 浏览器原生同源跨标签通信 API。本项目 channel name = `'desktop-pet-sync'`。SSE/WebSocket/SharedWorker 均不采用 | Spike |
-| sendBeacon | — | 浏览器在 `pagehide` / `visibilitychange:hidden` 时用于".fire and forget" 网络请求的 API。本项目的兜底后端写入通道 | 设计 / 阶段 8 实现 |
+| sendBeacon | — | 浏览器在 `pagehide` / `visibilitychange:hidden` 时用于".fire and forget" 网络请求的 API。本项目**未采用** `navigator.sendBeacon`，改用 `fetch keepalive`（理由见 ADR-0007）| 设计 / 阶段 8 实现 |
 | PetStateResponse | — | `GET /api/pet/state` 响应体类型：`{ posX, posY, mood: MoodSnapshot, serverTime }` | Spike |
 | PetStateRequest | — | `PUT /api/pet/state` 请求体类型：`{ posX, posY, moodValue }`。注意只发 value，不发 lastUpdated（lastUpdated 由服务端时钟覆盖） | Spike |
 | PetStatePutResponse | — | `PUT /api/pet/state` 响应体：`{ mood: MoodSnapshot, serverTime }`。客户端拿到后即拥有"真相来源" | Spike |
@@ -86,3 +86,4 @@
 | 心情衰减用纯函数快照而非后台 Job | MoodSnapshot / Anchor / ServerTime | [ADR-0004](docs/adr/0004-心情衰减用纯函数快照而非后台-Job.md) |
 | 物理实现手写欧拉积分而非第三方引擎 | PhysicsState / PhysicsBounds / SETTLE_THRESHOLD | [ADR-0005](docs/adr/0005-物理实现手写欧拉积分而非第三方引擎.md) |
 | 不做 leader election，采用 last-writer-wins | Leader Election（明确不采用） | [ADR-0006](docs/adr/0006-不做-leader-election-采用-last-writer-wins.md) |
+| 用 fetch keepalive 替代 navigator.sendBeacon | keepalive flush / sendBeacon（明确不采用） | [ADR-0007](docs/adr/0007-fetch-keepalive-替代-sendBeacon.md) |
