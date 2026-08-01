@@ -1,10 +1,13 @@
 /**
- * server/routes/auth.ts — 注册 / 登录 / me stub
+ * server/routes/auth.ts — 注册 / 登录 / me（factory stub，阶段 3 commit 1 占位）
  */
 import { Hono } from 'hono'
+import type { DbStore } from '../db'
 
-export const authRoutes = new Hono()
-
-authRoutes.post('/api/register', (c) => c.json({ error: 'Not implemented' }, 501))
-authRoutes.post('/api/login', (c) => c.json({ error: 'Not implemented' }, 501))
-authRoutes.get('/api/me', (c) => c.json({ error: 'Not implemented' }, 501))
+export function createAuthRoutes(_store: DbStore) {
+  const routes = new Hono()
+  routes.post('/api/register', (c) => c.json({ error: 'Not implemented' }, 501))
+  routes.post('/api/login', (c) => c.json({ error: 'Not implemented' }, 501))
+  routes.get('/api/me', (c) => c.json({ error: 'Not implemented' }, 501))
+  return routes
+}

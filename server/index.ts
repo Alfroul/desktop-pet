@@ -1,14 +1,21 @@
 /**
  * server/index.ts — Hono 启动入口
+ *
+ * 在启动时构造运行时 DB 单例 + Store，再注入到 routes 工厂。
+ * 测试代码不走这里：tests/core/api.*.test.ts 通过 buildApp() helper 构造 in-memory 实例。
  */
+import Database from 'better-sqlite3'
 import { serve } from '@hono/node-server'
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
-import { authRoutes } from './routes/auth'
-import { petRoutes } from './routes/pet'
+import { initSchema, createStore } from './db'
+import { createAuthRoutes } from './routes/auth'
+import { createPetRoutes } from './routes/pet'
 
-// 启动时初始化数据库（执行 schema.sql）
-import './db'
+const dbFile = process.env.DATABASE_FILE || 'dev.db'
+const db = new Database(dbFile)
+initSchema(db)
+const store = createStore(db)
 
 const app = new Hono()
 
@@ -20,8 +27,8 @@ app.use(
   }),
 )
 
-app.route('/', authRoutes)
-app.route('/', petRoutes)
+app.route('/', createAuthRoutes(store))
+app.route('/', createPetRoutes(store))
 
 app.get('/api/health', (c) => c.json({ ok: true }))
 
