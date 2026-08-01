@@ -5,3 +5,4 @@ dev.db-journal
 .env
 .DS_Store
 *.log
+.claude/

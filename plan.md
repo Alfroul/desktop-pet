@@ -260,7 +260,7 @@ desktop-pet/
 | 阶段 8 | Slice | 后端状态同步（debounced PUT+sendBeacon） | `src/hooks/useBackendSync.ts`、`src/lib/api.ts` | ✅ 已完成 |
 | **M4 — 交付** | | | | |
 | 阶段 9 | Review | 全局审查（产出 `docs/reviews/REVIEW-9.md`） | — | ✅ 已完成 |
-| 阶段 10 | 批量修复与收尾交付 | 修 P0/P1 + README + DESIGN.md + CHANGELOG + tag | 全仓库散点修改 | ⬜ 未开始 |
+| 阶段 10 | 批量修复与收尾交付 | 修 P0/P1 + README + DESIGN.md + CHANGELOG + tag | 全仓库散点修改 | ✅ 已完成 |
 
 ---
 
