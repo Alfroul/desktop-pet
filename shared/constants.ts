@@ -14,6 +14,9 @@ export const GRAVITY = 2000
 export const RESTITUTION = 0.5
 export const AIR_FRICTION = 0.99
 export const SETTLE_THRESHOLD = 50
+// 落地瞬间水平速度乘数（模拟地面摩擦冲量）。每次撞地 vx *= 此值。
+// 设为 0.5：3 次反弹后 vx 衰减到 12.5%，能立刻感受到阻力。
+export const FLOOR_HIT_VX_FACTOR = 0.5
 
 // 同步节流 / 后端写入节流
 export const DRAG_BROADCAST_INTERVAL_MS = 50

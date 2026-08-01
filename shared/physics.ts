@@ -8,6 +8,7 @@ import {
   GRAVITY,
   RESTITUTION,
   AIR_FRICTION,
+  FLOOR_HIT_VX_FACTOR,
   SETTLE_THRESHOLD,
   MAX_DT_SECONDS,
 } from './constants'
@@ -44,6 +45,8 @@ export function stepPhysics(s: PhysicsState, dt: number, bounds: PhysicsBounds):
   const floorY = bounds.h - bounds.size
   if (y >= floorY) {
     y = floorY
+    // 落地瞬间水平方向受地面摩擦冲量（每次撞地 vx *= FLOOR_HIT_VX_FACTOR）
+    vx *= FLOOR_HIT_VX_FACTOR
     if (Math.abs(vy) < SETTLE_THRESHOLD) {
       vy = 0
       settled = Math.abs(vx) < SETTLE_THRESHOLD

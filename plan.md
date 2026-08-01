@@ -252,7 +252,7 @@ desktop-pet/
 | 阶段 3 | Slice | 后端完整（DB+auth+pet state） | `server/`、`tests/core/` | ✅ 已完成 |
 | 阶段 4 | Slice | 前端 auth+宠物视觉+状态机（idle/sleeping/petted） | `src/components/`、`src/context/`、`src/hooks/usePetReducer.ts` | ✅ 已完成 |
 | **M2 — 交互** | | | | |
-| 阶段 5 | Slice | 拖拽交互 + 物理下落（rAF+stepPhysics） | `src/hooks/useDragInteraction.ts`、`src/hooks/usePhysicsLoop.ts`、`src/components/DesktopPet.tsx` | ⬜ 未开始 |
+| 阶段 5 | Slice | 拖拽交互 + 物理下落（rAF+stepPhysics） | `src/hooks/useDragInteraction.ts`、`src/hooks/usePhysicsLoop.ts`、`src/components/DesktopPet.tsx` | ✅ 已完成 |
 | 阶段 6 | Slice | 心情系统接入（显示+互动恢复+视觉色调） | `src/hooks/useMoodSync.ts`、`src/components/MoodBar.tsx`、`src/styles/pet.css` | ⬜ 未开始 |
 | **M3 — 同步** | | | | |
 | 阶段 7 | Slice | 多标签同步（BroadcastChannel 协议） | `src/hooks/useTabSync.ts`、`src/lib/tabChannel.ts`、`shared/types.ts` | ⬜ 未开始 |

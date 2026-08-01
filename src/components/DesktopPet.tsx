@@ -1,14 +1,18 @@
 /**
- * src/components/DesktopPet.tsx — 主组件（阶段 4 简化版）
+ * src/components/DesktopPet.tsx — 主组件
  *
- * 不接 backend（阶段 8 才接）；本阶段定位 / 状态机 / 心情显示全部本地。
- * 首次在前端使用 shared/mood.ts 的 computeMood。
+ * 阶段 5：接入 useDragInteraction（pointer events + 速度采样）+ usePhysicsLoop（rAF + dt）。
+ *   - 单击 / 拖拽 / 释放 全部由 useDragInteraction 内部决定 dispatch 哪个 action
+ *   - 仅在 visualState==='falling' 时启用物理循环
+ * 仍然不接 backend（阶段 8 才接）；定位 / 状态机 / 心情显示全部本地。
  */
 import { useEffect, useState } from 'react'
 import { computeMood } from '@shared/mood'
 import { PetVisual, type MoodLevel } from './PetVisual'
 import { MoodBar } from './MoodBar'
 import { usePetReducer } from '../hooks/usePetReducer'
+import { useDragInteraction } from '../hooks/useDragInteraction'
+import { usePhysicsLoop } from '../hooks/usePhysicsLoop'
 
 const MOOD_LOW = 33
 const MOOD_HIGH = 66
@@ -29,6 +33,9 @@ export function DesktopPet() {
     return () => window.clearInterval(timer)
   }, [])
 
+  const dragHandlers = useDragInteraction(dispatch)
+  usePhysicsLoop(dispatch, state.visualState === 'falling')
+
   const mood = computeMood(state.moodSnapshot, now)
   const moodLevel = moodLevelOf(mood)
 
@@ -38,7 +45,7 @@ export function DesktopPet() {
         visualState={state.visualState}
         moodLevel={moodLevel}
         position={state.position}
-        onClick={() => dispatch({ type: 'INTERACTION' })}
+        {...dragHandlers}
       />
       <div className="mood-hud">
         <MoodBar value={mood} />

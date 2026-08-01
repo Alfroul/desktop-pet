@@ -67,8 +67,18 @@ body {
 }
 
 .pet-falling {
-  /* 阶段 5 调整 */
   scale: 1;
+}
+
+/* 下落时 emoji 自转，让物理更有动感（外层 button 用 transform 定位，旋转加在内层 span） */
+.pet-falling .pet-emoji {
+  animation: pet-spin 0.8s linear infinite;
+}
+
+@keyframes pet-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .pet-sleeping {

@@ -41,6 +41,11 @@
 | petReducer / usePetReducer | — | 桌宠状态机。`petReducer` 是纯函数（可独立单测），`usePetReducer` 用 `useReducer` 包装并附加两个副作用：30s 无互动 → `GO_SLEEP`，`petted` 1s → `BACK_TO_IDLE` | 阶段 4 |
 | PetAction | — | reducer 的 discriminated union，10 个 `type`：`DRAG_START` / `DRAG_MOVE` / `DRAG_END` / `PHYSICS_TICK`（阶段 5 实现，当前 no-op）/ `INTERACTION` / `GO_SLEEP` / `WAKE_UP` / `BACK_TO_IDLE` / `PERSISTED_STATE_LOADED` / `TAB_UPDATE` | 阶段 4 |
 | UnauthorizedError | — | `src/lib/api.ts` 的 `fetchJson` 在 401 时清 token 后抛出的标记错误，供上层（AuthProvider 观察到 user=null）路由到登录页 | 阶段 4 |
+| useDragInteraction | — | `src/hooks/useDragInteraction.ts` 的拖拽交互 hook。pointerDown 时 `setPointerCapture` 锁定指针；pointerMove 节流 16ms（60fps）dispatch DRAG_MOVE；pointerUp/Cancel 用 `sampleDragVelocity` 算释放速度后 dispatch DRAG_END 或 INTERACTION（单击） | 阶段 5 |
+| usePhysicsLoop | — | `src/hooks/usePhysicsLoop.ts` 的 rAF 循环 hook。仅 visualState==='falling' 时启用；每帧 dt 钳制到 MAX_DT_SECONDS 后 dispatch PHYSICS_TICK；第一帧只记时间，第二帧起 dispatch | 阶段 5 |
+| pointer capture | Pointer Capture API | 浏览器 PointerEvent API：`element.setPointerCapture(pointerId)` 锁定指针后，即便指针离开视口元素仍能收到 pointermove/pointerup。useDragInteraction 必备 | 阶段 5 |
+| position history | — | 拖拽期间最近 100ms 的指针位置样本队列 `{x,y,t}[]`，存在 useDragInteraction 的 ref 中。pointerUp 时传给 `sampleDragVelocity` 算释放速度 | 阶段 5 |
+| FLOOR_HIT_VX_FACTOR | — | 常量（默认 0.5）。stepPhysics 落地分支每次接触地面时 `vx *= FLOOR_HIT_VX_FACTOR`，模拟地面摩擦冲量。3 次撞地后 vx 衰减到 12.5%，让"被地面吸住"感强烈 | 阶段 5 |
 
 ---
 
