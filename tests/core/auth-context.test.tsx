@@ -40,6 +40,15 @@ describe('Auth routing', () => {
       if (url === '/api/me') {
         return jsonResponse(200, { user: { id: 1, username: 'alice' } })
       }
+      if (url === '/api/pet/state') {
+        // 阶段 8 起 DesktopPet 在 mount 时会拉初始状态
+        return jsonResponse(200, {
+          posX: 0,
+          posY: 0,
+          mood: { value: 100, lastUpdated: 0 },
+          serverTime: 0,
+        })
+      }
       return jsonResponse(404, { error: 'not found' })
     })
     vi.stubGlobal('fetch', fetchMock)
@@ -47,7 +56,9 @@ describe('Auth routing', () => {
     render(<App />)
     await waitFor(() => expect(screen.getByLabelText('pet')).toBeInTheDocument())
     expect(screen.getByText('alice')).toBeInTheDocument()
-    expect(fetchMock).toHaveBeenCalledTimes(1)
+    // /api/me 必须被调用且仅一次（pet/state 也可能被调用，但不属于本测试关注点）
+    const meCalls = fetchMock.mock.calls.filter((c) => c[0] === '/api/me')
+    expect(meCalls).toHaveLength(1)
   })
 
   it('clears token and renders LoginPanel when /api/me returns 401', async () => {

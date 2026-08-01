@@ -56,6 +56,15 @@
 | useTabSync | — | `src/hooks/useTabSync.ts` 的多标签同步 hook。mount 时发 `hello` + `state-request` 握手；自动监听 state.visualState / moodSnapshot.lastUpdated / lastInteractionAt 变化广播 `state-update`；用 `lastSentFingerprintRef` + `isApplyingRemoteRef` 双层防环路；返回 `broadcastUpdate(state)` 给 useDragInteraction 在拖拽时节流 50ms 调用 | 阶段 7 |
 | hello / state-request / state-response / state-update | — | `TabMessage` 的四个 kind。新标签发 hello + state-request 握手；在线标签用 state-response（带 targetTabId 路由）回应；状态变化时主动广播 state-update（带 originTabId 过滤自身回声）。详见 ADR-0003 / 设计 §6 | 阶段 7 |
 | origin echo filtering | — | 自身回声过滤：useTabSync 收到 `state-update` 时若 `originTabId === self.tabId` 直接忽略。BroadcastChannel spec 默认不回声给发送者，但此过滤在 storage 回退路径与 protocol 层都提供冗余防御 | 阶段 7 |
+| useBackendSync | — | `src/hooks/useBackendSync.ts` 的后端持久化同步 hook。mount 时同步 `loadLocalState`（避免默认位置闪烁）+ 异步 `getPetState`；显著事件触发 debounced PUT；pagehide/visibilitychange:hidden 触发 keepalive flush；PUT 失败指数退避重试。返回 `{ getAlignedNow, hydrated }` | 阶段 8 |
+| 显著事件白名单（约束 1）| Significant Event Whitelist | 仅以下事件触发后端写入：**DRAG_END**（visualState 从 dragging 变为其他）/ **INTERACTION**（moodSnapshot.lastUpdated 变化）/ **VISIBILITY_HIDDEN**（pagehide / visibilitychange:hidden / beforeunload）。不在白名单的事件（PHYSICS_TICK、GO_SLEEP、WAKE_UP、BACK_TO_IDLE、DRAG_MOVE）永不写后端 | 阶段 8 |
+| serverTime anchor | — | 客户端用作衰减基准的服务端时钟锚点。`getPetState` / `putPetState` 响应都带 `serverTime`，useBackendSync 据此算 `serverTimeOffset = response.serverTime - Date.now()`，后续 `computeMood` 用对齐后的时间避免客户端时钟漂移污染衰减 | 阶段 8 |
+| serverTimeOffset | — | `useBackendSync` 维护的 ref：`response.serverTime - Date.now()`。每次 GET/PUT 成功后重新对齐。`getAlignedNow() = Date.now() + serverTimeOffset`，注入到 useMoodSync 替代裸 Date.now() | 阶段 8 |
+| getAlignedNow | — | `useBackendSync` 返回的 `() => number`。mount 前 serverTimeOffset=0（fallback 到 Date.now()）；GET 响应后才有意义。DesktopPet 把它传给 useMoodSync 替代默认时钟 | 阶段 8 |
+| keepalive flush | — | 页面卸载时的兜底写入：`fetch(url, { method: 'PUT', keepalive: true, ... })`。`navigator.sendBeacon` 限制（只能 POST、Content-Type 受限、无自定义 header）使其不适用于 PUT + Bearer；fetch keepalive 是更现代的方案，浏览器保证页面关闭后请求仍能发出 | 阶段 8 |
+| 指数退避重试 | Exponential Backoff | PUT 失败时的重试策略：500ms / 1s / 2s（`BACKEND_WRITE_DEBOUNCE_MS * 2^attempt`）。`BACKEND_RETRY_MAX=3` 表示最多重试 3 次（共 4 次尝试），用尽后放弃当前 body；下次显著事件会再次尝试 | 阶段 8 |
+| localStorage 兜底 | pet_local_state | `src/lib/storage.ts` 的 saveLocalState/loadLocalState。GET 失败时（网络断 / 5xx）保证用户在新会话开始看到上次的位置/心情，而不是默认初始值。每次成功 PUT 后同步刷新；mount 时 useLayoutEffect 同步加载（在 getPetState 异步返回前生效） | 阶段 8 |
+| hydrated | — | `useBackendSync` 返回的布尔标志。mount 流程完成（getPetState 已 settle）后置 true。DesktopPet 在 hydrated=false 时显示 spinner，避免默认位置短暂闪烁 | 阶段 8 |
 
 ---
 

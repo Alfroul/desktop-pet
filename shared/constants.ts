@@ -20,7 +20,30 @@ export const FLOOR_HIT_VX_FACTOR = 0.5
 
 // 同步节流 / 后端写入节流
 export const DRAG_BROADCAST_INTERVAL_MS = 50
+
+/**
+ * 显著事件白名单（约束 1 核心）
+ *
+ * 仅这些事件触发后端写入（debounced PUT 或 keepalive fetch 兜底）：
+ *   - DRAG_END（位置变更：拖拽释放）
+ *   - INTERACTION（心情变更：点击/抚摸触发的 bump）
+ *   - VISIBILITY_HIDDEN（页面隐藏：visibilitychange→hidden / pagehide）
+ *
+ * 不在白名单的事件（如 DRAG_MOVE、PHYSICS_TICK、GO_SLEEP）→ 永不写后端。
+ * 这些事件只在标签内 / 跨标签生效，避免后端被打爆。
+ */
 export const BACKEND_WRITE_DEBOUNCE_MS = 500
+
+/**
+ * PUT 失败后的最大重试次数（指数退避：500ms / 1s / 2s）。
+ * 重试期间不阻塞新互动；超过次数后放弃，但下次显著事件会再次尝试。
+ */
+export const BACKEND_RETRY_MAX = 3
+
+/**
+ * 页面隐藏时 keepalive PUT 的最小间隔（防止短时间内多次 hidden 事件重复写入）。
+ */
+export const BACKEND_HIDDEN_FLUSH_MIN_INTERVAL_MS = 1000
 
 // 视觉
 export const PET_SIZE = 80
