@@ -7,7 +7,7 @@
     "dev": "concurrently \"npm:dev:web\" \"npm:dev:server\"",
     "dev:web": "vite",
     "dev:server": "tsx watch server/index.ts",
-    "build": "tsc -b && vite build",
+    "build": "tsc && vite build",
     "test": "vitest run",
     "test:core": "vitest run tests/core",
     "typecheck": "tsc --noEmit"
