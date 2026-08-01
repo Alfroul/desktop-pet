@@ -20,12 +20,24 @@
  *   - 心情永不在 reducer 中自动衰减（衰减由 useMoodSync 用 computeMood 读取时算）
  *   - bump 量：INTERACTION +2（点击/抚摸）、DRAG_END +1（拖拽小幅恢复）
  *   - applyMoodDelta 内部基于 computeMood 后的当前值加 delta，避免「老快照 + delta」错误
+ *
+ * 阶段 7 设计：
+ *   - PERSISTED_STATE_LOADED / TAB_UPDATE 入参改为 PetSnapshotBroadcast（带 timestamp）
+ *   - mergeBroadcast 用 last-writer-wins：incoming.timestamp ≥ current.lastBroadcastTs 才接受
+ *     non-mood 字段；moodSnapshot 用 lastUpdated（更精确的快照时间锚）独立仲裁
+ *   - reducer 永远不"重广播"（避免环路）—— useTabSync 监听 state 变化自行决定广播时机
  */
 import { useEffect, useReducer } from 'react'
 import { SETTLE_THRESHOLD, SLEEP_TIMEOUT_MS } from '@shared/constants'
 import { applyMoodDelta } from '@shared/mood'
 import { clampPosition, stepPhysics, type PhysicsBounds } from '@shared/physics'
-import type { PetPosition, PetState, PetVelocity, VisualState } from '@shared/types'
+import type {
+  PetPosition,
+  PetSnapshotBroadcast,
+  PetState,
+  PetVelocity,
+  VisualState,
+} from '@shared/types'
 
 export type PetAction =
   | { type: 'DRAG_START'; position: PetPosition }
@@ -36,8 +48,8 @@ export type PetAction =
   | { type: 'GO_SLEEP' }
   | { type: 'WAKE_UP' }
   | { type: 'BACK_TO_IDLE' }
-  | { type: 'PERSISTED_STATE_LOADED'; state: Partial<PetState> }
-  | { type: 'TAB_UPDATE'; state: Partial<PetState> }
+  | { type: 'PERSISTED_STATE_LOADED'; state: PetSnapshotBroadcast }
+  | { type: 'TAB_UPDATE'; state: PetSnapshotBroadcast }
 
 const PETTED_DURATION_MS = 1000
 
@@ -143,7 +155,7 @@ export function petReducer(state: PetState, action: PetAction): PetState {
 
     case 'PERSISTED_STATE_LOADED':
     case 'TAB_UPDATE':
-      return mergeState(state, action.state)
+      return mergeBroadcast(state, action.state)
 
     default: {
       const _exhaustive: never = action
@@ -152,31 +164,51 @@ export function petReducer(state: PetState, action: PetAction): PetState {
   }
 }
 
-function mergeState(current: PetState, partial: Partial<PetState>): PetState {
-  const next: PetState = { ...current }
-  if (partial.visualState) next.visualState = partial.visualState
-  if (partial.position) next.position = partial.position
-  if (partial.velocity) next.velocity = partial.velocity
-  if (partial.lastInteractionAt !== undefined) {
-    next.lastInteractionAt = partial.lastInteractionAt
+/**
+ * 合并跨标签广播的状态快照（PERSISTED_STATE_LOADED / TAB_UPDATE 共用）。
+ *
+ * 仲裁规则（last-writer-wins，ADR-0006）：
+ *   - non-mood 字段（visualState/position/velocity/lastInteractionAt）：
+ *     incoming.timestamp ≥ current.lastBroadcastTs 才接受。
+ *   - moodSnapshot：独立用自身 lastUpdated 比较（更精确，因为 mood 锚点变化
+ *     频率与广播 timestamp 不同步）。
+ *   - 接受任意字段时同时更新 lastBroadcastTs（即使 mood 因 lastUpdated 较老
+ *     被拒，non-mood 字段仍可独立接受）。
+ *
+ * 不广播（重广播由 useTabSync 负责，reducer 只改 state）。
+ */
+function mergeBroadcast(current: PetState, incoming: PetSnapshotBroadcast): PetState {
+  const tsAcceptable = incoming.timestamp >= current.lastBroadcastTs
+  const moodAcceptable = incoming.moodSnapshot.lastUpdated >= current.moodSnapshot.lastUpdated
+  if (!tsAcceptable && !moodAcceptable) {
+    return current
   }
-  if (partial.moodSnapshot) {
-    const incomingTs = partial.moodSnapshot.lastUpdated
-    if (incomingTs >= current.moodSnapshot.lastUpdated) {
-      next.moodSnapshot = partial.moodSnapshot
-    }
+
+  const next: PetState = { ...current }
+  if (tsAcceptable) {
+    next.visualState = incoming.visualState
+    next.position = incoming.position
+    next.velocity = incoming.velocity
+    next.lastInteractionAt = incoming.lastInteractionAt
+    next.lastBroadcastTs = incoming.timestamp
+  }
+  if (moodAcceptable) {
+    next.moodSnapshot = incoming.moodSnapshot
   }
   return next
 }
 
 function createInitialState(): PetState {
   const margin = 120
+  const now = Date.now()
   return {
     visualState: 'idle',
     position: { x: window.innerWidth - margin, y: window.innerHeight - margin },
     velocity: { vx: 0, vy: 0 },
-    moodSnapshot: { value: 100, lastUpdated: Date.now() },
-    lastInteractionAt: Date.now(),
+    moodSnapshot: { value: 100, lastUpdated: now },
+    lastInteractionAt: now,
+    // -∞ 让首次接受的广播无条件通过 timestamp 仲裁
+    lastBroadcastTs: -Infinity,
   }
 }
 

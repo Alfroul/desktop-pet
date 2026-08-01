@@ -255,7 +255,7 @@ desktop-pet/
 | 阶段 5 | Slice | 拖拽交互 + 物理下落（rAF+stepPhysics） | `src/hooks/useDragInteraction.ts`、`src/hooks/usePhysicsLoop.ts`、`src/components/DesktopPet.tsx` | ✅ 已完成 |
 | 阶段 6 | Slice | 心情系统接入（显示+互动恢复+视觉色调） | `src/hooks/useMoodSync.ts`、`src/components/MoodBar.tsx`、`src/styles/pet.css` | ✅ 已完成 |
 | **M3 — 同步** | | | | |
-| 阶段 7 | Slice | 多标签同步（BroadcastChannel 协议） | `src/hooks/useTabSync.ts`、`src/lib/tabChannel.ts`、`shared/types.ts` | ⬜ 未开始 |
+| 阶段 7 | Slice | 多标签同步（BroadcastChannel 协议） | `src/hooks/useTabSync.ts`、`src/lib/tabChannel.ts`、`shared/types.ts` | ✅ 已完成 |
 | 阶段 8 | Slice | 后端状态同步（debounced PUT+sendBeacon） | `src/hooks/useBackendSync.ts`、`src/lib/api.ts` | ⬜ 未开始 |
 | **M4 — 交付** | | | | |
 | 阶段 9 | Review | 全局审查（产出 `docs/reviews/REVIEW-9.md`） | — | ⬜ 未开始 |

@@ -8,10 +8,13 @@
  *   - bump 量：INTERACTION +2、DRAG_END +1
  *   - 用 fake timers 锁 Date.now() 避免衰减污染断言
  *   - 「mood 已衰减到 0」用「快照 value=100 + 时间前进 10 小时」模拟
+ *
+ * 阶段 7：PERSISTED_STATE_LOADED / TAB_UPDATE 入参改为 PetSnapshotBroadcast；
+ *   mergeBroadcast 用 timestamp 仲裁（last-writer-wins，ADR-0006）。
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { petReducer } from '../../src/hooks/usePetReducer'
-import type { PetState } from '@shared/types'
+import type { PetSnapshotBroadcast, PetState } from '@shared/types'
 
 function makeState(overrides: Partial<PetState> = {}): PetState {
   return {
@@ -20,6 +23,25 @@ function makeState(overrides: Partial<PetState> = {}): PetState {
     velocity: { vx: 0, vy: 0 },
     moodSnapshot: { value: 80, lastUpdated: 1000 },
     lastInteractionAt: 1000,
+    lastBroadcastTs: -Infinity,
+    ...overrides,
+  }
+}
+
+/**
+ * 构造一个完整的 PetSnapshotBroadcast。所有字段默认合理，
+ * 测试只需覆盖关心的字段；timestamp 默认 0（很久以前，会被任意 lastBroadcastTs 拒绝）。
+ */
+function makeBroadcast(
+  overrides: Partial<PetSnapshotBroadcast> = {},
+): PetSnapshotBroadcast {
+  return {
+    visualState: 'idle',
+    position: { x: 0, y: 0 },
+    velocity: { vx: 0, vy: 0 },
+    moodSnapshot: { value: 0, lastUpdated: 0 },
+    lastInteractionAt: 0,
+    timestamp: 0,
     ...overrides,
   }
 }
@@ -92,9 +114,10 @@ describe('PERSISTED_STATE_LOADED', () => {
     })
     const after = petReducer(before, {
       type: 'PERSISTED_STATE_LOADED',
-      state: {
+      state: makeBroadcast({
         moodSnapshot: { value: 90, lastUpdated: 2000 },
-      },
+        timestamp: 2000,
+      }),
     })
     expect(after.moodSnapshot).toEqual({ value: 90, lastUpdated: 2000 })
   })
@@ -105,24 +128,50 @@ describe('PERSISTED_STATE_LOADED', () => {
     })
     const after = petReducer(before, {
       type: 'PERSISTED_STATE_LOADED',
-      state: {
+      state: makeBroadcast({
         moodSnapshot: { value: 90, lastUpdated: 1000 },
-      },
+        timestamp: 1000,
+      }),
     })
     expect(after.moodSnapshot).toEqual({ value: 60, lastUpdated: 3000 })
   })
 
-  it('overrides position and visualState when provided', () => {
-    const before = makeState({ position: { x: 0, y: 0 }, visualState: 'idle' })
+  it('overrides position and visualState when timestamp ≥ current.lastBroadcastTs', () => {
+    const before = makeState({
+      position: { x: 0, y: 0 },
+      visualState: 'idle',
+      lastBroadcastTs: 500,
+    })
     const after = petReducer(before, {
       type: 'PERSISTED_STATE_LOADED',
-      state: {
+      state: makeBroadcast({
         position: { x: 42, y: 7 },
         visualState: 'sleeping',
-      },
+        timestamp: 500,
+      }),
     })
     expect(after.position).toEqual({ x: 42, y: 7 })
     expect(after.visualState).toBe('sleeping')
+    expect(after.lastBroadcastTs).toBe(500)
+  })
+
+  it('rejects non-mood fields when timestamp is older than lastBroadcastTs', () => {
+    const before = makeState({
+      position: { x: 200, y: 200 },
+      visualState: 'sleeping',
+      lastBroadcastTs: 2000,
+    })
+    const after = petReducer(before, {
+      type: 'PERSISTED_STATE_LOADED',
+      state: makeBroadcast({
+        position: { x: 0, y: 0 },
+        visualState: 'idle',
+        timestamp: 1000, // 比 lastBroadcastTs 老
+      }),
+    })
+    expect(after.position).toEqual({ x: 200, y: 200 })
+    expect(after.visualState).toBe('sleeping')
+    expect(after.lastBroadcastTs).toBe(2000)
   })
 })
 
@@ -133,9 +182,84 @@ describe('TAB_UPDATE', () => {
     })
     const after = petReducer(before, {
       type: 'TAB_UPDATE',
-      state: { moodSnapshot: { value: 75, lastUpdated: 1500 } },
+      state: makeBroadcast({
+        moodSnapshot: { value: 75, lastUpdated: 1500 },
+        timestamp: 1500,
+      }),
     })
     expect(after.moodSnapshot).toEqual({ value: 75, lastUpdated: 1500 })
+  })
+
+  it('last-writer-wins: incoming.timestamp ≥ lastBroadcastTs accepts non-mood fields', () => {
+    const before = makeState({
+      position: { x: 0, y: 0 },
+      visualState: 'idle',
+      lastBroadcastTs: 1000,
+    })
+    const after = petReducer(before, {
+      type: 'TAB_UPDATE',
+      state: makeBroadcast({
+        position: { x: 999, y: 999 },
+        visualState: 'sleeping',
+        timestamp: 1000, // 等于 lastBroadcastTs，仍接受（≥）
+      }),
+    })
+    expect(after.position).toEqual({ x: 999, y: 999 })
+    expect(after.visualState).toBe('sleeping')
+  })
+
+  it('last-writer-wins: incoming.timestamp < lastBroadcastTs rejects non-mood fields', () => {
+    const before = makeState({
+      position: { x: 500, y: 500 },
+      visualState: 'idle',
+      lastBroadcastTs: 2000,
+    })
+    const after = petReducer(before, {
+      type: 'TAB_UPDATE',
+      state: makeBroadcast({
+        position: { x: 0, y: 0 },
+        visualState: 'sleeping',
+        timestamp: 1500,
+      }),
+    })
+    expect(after.position).toEqual({ x: 500, y: 500 })
+    expect(after.visualState).toBe('idle')
+    expect(after.lastBroadcastTs).toBe(2000) // 不更新
+  })
+
+  it('mood arbitration is independent of timestamp (uses lastUpdated)', () => {
+    // timestamp 较新但 moodSnapshot.lastUpdated 较旧：mood 字段被拒，non-mood 字段被接受
+    const before = makeState({
+      moodSnapshot: { value: 80, lastUpdated: 5000 },
+      lastBroadcastTs: 100,
+    })
+    const after = petReducer(before, {
+      type: 'TAB_UPDATE',
+      state: makeBroadcast({
+        moodSnapshot: { value: 50, lastUpdated: 3000 }, // 较老的 mood 锚点
+        position: { x: 200, y: 200 },
+        timestamp: 5000,
+      }),
+    })
+    expect(after.moodSnapshot).toEqual({ value: 80, lastUpdated: 5000 }) // 保留较新 mood
+    expect(after.position).toEqual({ x: 200, y: 200 }) // 接受较新位置
+  })
+
+  it('returns unchanged when both timestamp and mood.lastUpdated are older', () => {
+    const before = makeState({
+      moodSnapshot: { value: 80, lastUpdated: 5000 },
+      position: { x: 300, y: 300 },
+      lastBroadcastTs: 4000,
+    })
+    const after = petReducer(before, {
+      type: 'TAB_UPDATE',
+      state: makeBroadcast({
+        moodSnapshot: { value: 50, lastUpdated: 1000 },
+        position: { x: 0, y: 0 },
+        timestamp: 3000,
+      }),
+    })
+    expect(after).toBe(before) // 完全不变（同引用）
   })
 })
 

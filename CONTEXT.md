@@ -50,6 +50,12 @@
 | currentMood | — | **计算值**：`computeMood(moodSnapshot, now)` 在调用时算出的当前心情（0-100）。每秒变化。区别于 `moodSnapshot.value`（**锚点**：写入时的值，永不主动改） | 阶段 6 |
 | moodLevel | — | **分级**：基于 `currentMood` 的视觉分级 `'low' \| 'mid' \| 'high'`，阈值 `<30 → low`、`30..70 → mid`、`>70 → high`（在 `useMoodSync` 内部，非 shared 常量）。驱动 PetVisual 的 filter 与 idle bob 速度、MoodBar 的 fill 渐变 | 阶段 6 |
 | applyMoodDelta | — | `shared/mood.ts` 纯函数 `applyMoodDelta(snapshot, delta, now)`：先 `computeMood` 拿到当前值再加 delta 后 `makeSnapshot`。reducer 在 INTERACTION(+2) / DRAG_END(+1) 用它写新快照。**关键**：基于 computeMood 后的值（不是 snapshot.value），所以「老快照 + 互动」不会回到 100 | 阶段 6 |
+| PetSnapshotBroadcast | — | 多标签广播的状态快照。是 PetState 字段的超集 + `timestamp: number`（发送方 `Date.now()`），用于 last-writer-wins 仲裁。`TabMessage.state` 全部使用此类型 | 阶段 7 |
+| lastBroadcastTs | — | `PetState.lastBroadcastTs`：本标签最近一次接受的远端广播 timestamp。`mergeBroadcast` 仅当 `incoming.timestamp ≥ lastBroadcastTs` 才接受 non-mood 字段。初始 `-Infinity`（让首次广播无条件通过）。moodSnapshot 不用此字段，仍按自身 lastUpdated 独立仲裁 | 阶段 7 |
+| createTabChannel / TabChannel | — | `src/lib/tabChannel.ts` 的封装。优先 `new BroadcastChannel(BROADCAST_CHANNEL_NAME)`，不支持时回退到 localStorage 'storage' 事件（setItem + 立即 removeItem 触发其他标签）。返回 `{ tabId, post, close }`，tabId 用 `crypto.randomUUID()` 生成 | 阶段 7 |
+| useTabSync | — | `src/hooks/useTabSync.ts` 的多标签同步 hook。mount 时发 `hello` + `state-request` 握手；自动监听 state.visualState / moodSnapshot.lastUpdated / lastInteractionAt 变化广播 `state-update`；用 `lastSentFingerprintRef` + `isApplyingRemoteRef` 双层防环路；返回 `broadcastUpdate(state)` 给 useDragInteraction 在拖拽时节流 50ms 调用 | 阶段 7 |
+| hello / state-request / state-response / state-update | — | `TabMessage` 的四个 kind。新标签发 hello + state-request 握手；在线标签用 state-response（带 targetTabId 路由）回应；状态变化时主动广播 state-update（带 originTabId 过滤自身回声）。详见 ADR-0003 / 设计 §6 | 阶段 7 |
+| origin echo filtering | — | 自身回声过滤：useTabSync 收到 `state-update` 时若 `originTabId === self.tabId` 直接忽略。BroadcastChannel spec 默认不回声给发送者，但此过滤在 storage 回退路径与 protocol 层都提供冗余防御 | 阶段 7 |
 
 ---
 

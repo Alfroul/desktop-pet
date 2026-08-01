@@ -3,7 +3,8 @@
  *
  * 职责：
  *   - pointerDown：setPointerCapture 锁定指针（移出视口仍能收 move）+ dispatch DRAG_START
- *   - pointerMove：节流 16ms（60fps）dispatch DRAG_MOVE；累计位置样本到 positionHistoryRef
+ *   - pointerMove：节流 16ms（60fps）dispatch DRAG_MOVE；累计位置样本到 positionHistoryRef；
+ *     节流 50ms 调 onBroadcastMove（让 useTabSync 把位置同步到其他标签）
  *   - pointerUp/cancel：sampleDragVelocity 算释放速度 → 决定 dispatch DRAG_END 还是 INTERACTION
  *
  * 单击 vs 拖拽：
@@ -12,9 +13,12 @@
  *
  * 位置计算：pointer event 给的 clientX/Y 是指针位置，桌宠左上角 = clientX/Y - PET_SIZE/2（让指针居中在桌宠上）。
  * 调用方在 reducer 内不必 clamp；本 hook 在 dispatch 前已 clamp 到 viewport。
+ *
+ * 阶段 7：onBroadcastMove 在 DRAG_MOVE 节流通过时（50ms 一次）调用，让 DesktopPet
+ * 把当前 state 广播出去。callback 由调用方包装（拿到最新 state 后调 broadcastUpdate）。
  */
-import { useCallback, useRef } from 'react'
-import { PET_SIZE } from '@shared/constants'
+import { useCallback, useEffect, useRef } from 'react'
+import { DRAG_BROADCAST_INTERVAL_MS, PET_SIZE } from '@shared/constants'
 import { sampleDragVelocity } from '@shared/physics'
 import { getPhysicsBounds } from '../lib/viewport'
 import type { PetAction } from './usePetReducer'
@@ -44,14 +48,30 @@ function clampToViewport(x: number, y: number): PetPosition {
   }
 }
 
+export interface UseDragInteractionOptions {
+  /**
+   * 拖拽位置变化时调用（已节流到 DRAG_BROADCAST_INTERVAL_MS=50ms）。调用方应在
+   * 此回调里把当前 PetState 广播到其他标签（通过 useTabSync.broadcastUpdate）。
+   * 不传则不广播（保留阶段 5 行为，方便测试）。
+   */
+  onBroadcastMove?: () => void
+}
+
 export function useDragInteraction(
   dispatch: React.Dispatch<PetAction>,
+  options: UseDragInteractionOptions = {},
 ): DragInteractionHandlers {
   const draggingRef = useRef(false)
   const didMoveRef = useRef(false)
   const startPosRef = useRef<PetPosition | null>(null)
   const positionsRef = useRef<PositionSample[]>([])
   const lastDispatchRef = useRef(0)
+  const lastBroadcastRef = useRef(0)
+  // 用 ref 持有最新 callback，避免每次渲染重建 handler（节流计数会被重置）
+  const onBroadcastMoveRef = useRef(options.onBroadcastMove)
+  useEffect(() => {
+    onBroadcastMoveRef.current = options.onBroadcastMove
+  })
 
   const onPointerDown = useCallback(
     (e: React.PointerEvent<HTMLButtonElement>) => {
@@ -64,6 +84,7 @@ export function useDragInteraction(
       startPosRef.current = { x, y }
       positionsRef.current = [{ x, y, t: now }]
       lastDispatchRef.current = now
+      lastBroadcastRef.current = now
       dispatch({ type: 'DRAG_START', position: clampToViewport(x, y) })
     },
     [dispatch],
@@ -92,6 +113,11 @@ export function useDragInteraction(
       if (now - lastDispatchRef.current >= MOVE_THROTTLE_MS) {
         lastDispatchRef.current = now
         dispatch({ type: 'DRAG_MOVE', position: clampToViewport(x, y), timestamp: now })
+      }
+      // 跨标签广播节流（与本地 dispatch 节流独立，避免 60fps 拖拽灌满 BroadcastChannel）
+      if (now - lastBroadcastRef.current >= DRAG_BROADCAST_INTERVAL_MS) {
+        lastBroadcastRef.current = now
+        onBroadcastMoveRef.current?.()
       }
     },
     [dispatch],
