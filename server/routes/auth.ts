@@ -8,9 +8,11 @@
  * POST /api/login
  *   - 用户名大小写不敏感（schema 已 COLLATE NOCASE，store 查询带 COLLATE NOCASE）
  *   - 用户不存在 / 密码错误 → 统一 401（不暴露用户存在与否）
+ *   - IP 级 rate limit：10 次/分钟，超出 → 429 + Retry-After（防暴破）
  * GET /api/me（受 authMiddleware 保护）
  */
 import { Hono } from 'hono'
+import type { Context } from 'hono'
 import {
   AppEnv,
   authMiddleware,
@@ -28,6 +30,58 @@ import type {
 const USERNAME_MIN = 1
 const USERNAME_MAX = 32
 const PASSWORD_MIN = 6
+
+// ============ 登录限流（in-memory，按 IP）============
+// 简化设计：单进程 Map；进程重启清零（demo 可接受，生产应放 Redis 之类）。
+// 阈值：每个 IP 每分钟最多 10 次登录尝试（成功也计数，避免"成功后立刻暴破下一个账号"）。
+const LOGIN_RATE_LIMIT = 10
+const LOGIN_RATE_WINDOW_MS = 60_000
+
+interface RateBucket {
+  count: number
+  resetAt: number
+}
+
+const loginBuckets = new Map<string, RateBucket>()
+
+function getClientIp(c: Context): string {
+  // 反向代理后面的标准头；开发直连时返回 'unknown'（同一 origin 多账号会共享 bucket，
+  // demo 可接受；生产应 trust proxy + 解析 socket 拿真实 IP）
+  const xff = c.req.header('x-forwarded-for')
+  if (xff) {
+    const first = xff.split(',')[0]
+    if (first) return first.trim()
+  }
+  return c.req.header('x-real-ip') ?? 'unknown'
+}
+
+/**
+ * 检查 IP 是否超出登录限流。返回 allowed=true 时一并记账（count++）。
+ * Map 大小超过 1000 时顺手清理过期 entries，避免长时间运行后无限增长。
+ */
+function checkLoginRate(ip: string): { allowed: true } | { allowed: false; retryAfterMs: number } {
+  const now = Date.now()
+  if (loginBuckets.size > 1000) {
+    for (const [key, val] of loginBuckets) {
+      if (val.resetAt < now) loginBuckets.delete(key)
+    }
+  }
+  const existing = loginBuckets.get(ip)
+  if (!existing || existing.resetAt < now) {
+    loginBuckets.set(ip, { count: 1, resetAt: now + LOGIN_RATE_WINDOW_MS })
+    return { allowed: true }
+  }
+  if (existing.count >= LOGIN_RATE_LIMIT) {
+    return { allowed: false, retryAfterMs: existing.resetAt - now }
+  }
+  existing.count += 1
+  return { allowed: true }
+}
+
+// 测试辅助：手动清空 buckets（vitest 通过 vi.resetModules() 隔离模块即可，但显式 reset 更稳）
+export function _resetLoginRateLimitForTests(): void {
+  loginBuckets.clear()
+}
 
 interface AuthBody {
   username?: unknown
@@ -94,6 +148,17 @@ export function createAuthRoutes(store: DbStore) {
   })
 
   authRoutes.post('/api/login', async (c) => {
+    // 限流先行（密码验证之前），按 IP 计数；超出 → 429 + Retry-After
+    const ip = getClientIp(c)
+    const rate = checkLoginRate(ip)
+    if (!rate.allowed) {
+      c.header('Retry-After', String(Math.ceil(rate.retryAfterMs / 1000)))
+      return c.json<ErrorResponse>(
+        { error: 'Too many login attempts, please try again later' },
+        429,
+      )
+    }
+
     const body = parseAuthBody(await c.req.json().catch(() => null))
     if (!body) {
       return c.json<ErrorResponse>({ error: 'Invalid JSON body' }, 400)

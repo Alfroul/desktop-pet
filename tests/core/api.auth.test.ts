@@ -6,6 +6,7 @@
 // @vitest-environment node
 import { describe, it, expect, beforeEach } from 'vitest'
 import { buildApp, registerUser, bearer, type TestApp } from '../helpers/buildApp'
+import { _resetLoginRateLimitForTests } from '../../server/routes/auth'
 
 describe('POST /api/register', () => {
   let testApp: TestApp
@@ -98,6 +99,8 @@ describe('POST /api/register', () => {
 describe('POST /api/login', () => {
   let testApp: TestApp
   beforeEach(async () => {
+    // loginBuckets 是模块级 Map，跨 testApp 不重置；每个测试前手动清空
+    _resetLoginRateLimitForTests()
     testApp = buildApp()
     await registerUser(testApp.app, 'alice', 'password123')
   })
@@ -152,6 +155,102 @@ describe('POST /api/login', () => {
       body: JSON.stringify({ username: 'alice' }),
     })
     expect(res.status).toBe(400)
+  })
+})
+
+describe('POST /api/login — rate limit', () => {
+  let testApp: TestApp
+  beforeEach(() => {
+    _resetLoginRateLimitForTests()
+    testApp = buildApp()
+  })
+
+  it('returns 429 after 10 attempts from same IP within 1 minute', async () => {
+    await registerUser(testApp.app, 'alice', 'password123')
+    // 用 x-forwarded-for 模拟固定 IP，避免被其他用例的 'unknown' bucket 干扰
+    const headers = {
+      'Content-Type': 'application/json',
+      'x-forwarded-for': '203.0.113.7',
+    }
+    // 前 10 次（含成功 + 失败）应都被处理
+    for (let i = 0; i < 10; i++) {
+      const res = await testApp.app.request('/api/login', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ username: 'alice', password: 'password123' }),
+      })
+      expect(res.status).toBe(200)
+    }
+    // 第 11 次应被限流
+    const blocked = await testApp.app.request('/api/login', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ username: 'alice', password: 'password123' }),
+    })
+    expect(blocked.status).toBe(429)
+    const body = (await blocked.json()) as { error: string }
+    expect(body.error).toMatch(/too many/i)
+    // Retry-After header 必须存在且为正整数（秒）
+    const retryAfter = blocked.headers.get('retry-after')
+    expect(retryAfter).toBeTruthy()
+    expect(Number(retryAfter)).toBeGreaterThan(0)
+  })
+
+  it('counts failed attempts toward the limit (prevents brute-force)', async () => {
+    await registerUser(testApp.app, 'alice', 'password123')
+    const headers = {
+      'Content-Type': 'application/json',
+      'x-forwarded-for': '198.51.100.42',
+    }
+    // 10 次错误密码（合法长度，绕过前置校验，走真实密码比较）
+    for (let i = 0; i < 10; i++) {
+      const res = await testApp.app.request('/api/login', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ username: 'alice', password: 'wrongpass' }),
+      })
+      expect(res.status).toBe(401)
+    }
+    // 第 11 次正确密码也应被限流
+    const blocked = await testApp.app.request('/api/login', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ username: 'alice', password: 'password123' }),
+    })
+    expect(blocked.status).toBe(429)
+  })
+
+  it('isolates rate limit per IP (different IPs do not interfere)', async () => {
+    await registerUser(testApp.app, 'alice', 'password123')
+    // IP A：撞满限流
+    const headersA = {
+      'Content-Type': 'application/json',
+      'x-forwarded-for': '10.0.0.1',
+    }
+    for (let i = 0; i < 10; i++) {
+      await testApp.app.request('/api/login', {
+        method: 'POST',
+        headers: headersA,
+        body: JSON.stringify({ username: 'alice', password: 'password123' }),
+      })
+    }
+    const blocked = await testApp.app.request('/api/login', {
+      method: 'POST',
+      headers: headersA,
+      body: JSON.stringify({ username: 'alice', password: 'password123' }),
+    })
+    expect(blocked.status).toBe(429)
+    // IP B：未撞限流，应能登录
+    const headersB = {
+      'Content-Type': 'application/json',
+      'x-forwarded-for': '10.0.0.2',
+    }
+    const resB = await testApp.app.request('/api/login', {
+      method: 'POST',
+      headers: headersB,
+      body: JSON.stringify({ username: 'alice', password: 'password123' }),
+    })
+    expect(resB.status).toBe(200)
   })
 })
 
