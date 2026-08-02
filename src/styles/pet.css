@@ -250,6 +250,11 @@ body {
   background: rgba(208, 2, 27, 0.08);
 }
 
+.app-user {
+  font-weight: 500;
+  color: #333;
+}
+
 /* ---------- LoginPanel ---------- */
 .login-panel {
   position: fixed;

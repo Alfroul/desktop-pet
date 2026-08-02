@@ -1,5 +1,44 @@
 # CHANGELOG
 
+## Unreleased
+
+v0.1.0 之后的增量改进。核心仍是三大约束 + 评估题要求，未引入新功能。
+
+### Bug fix
+- `fix(server): wrap SELECT+UPSERT in transaction to close PUT race` (`9f05a6f`) —
+  并发 PUT（keepalive flush 与下一次显著事件撞在一起）的 race window 用事务关闭
+- `fix(mood): clamp computeMood upper bound to MOOD_MAX` (`e69113a`) —
+  客户端时钟比服务端早时 `computeMood` 输出可能 >MOOD_MAX，导致 PUT 被 400 拒；纯函数加 clamp
+- `fix(useBackendSync): PUT race + GET retry` (`8c786d7`) —
+  GET 404 不重试（确定性错误）；PUT 重试用尽时清 pendingBody，下次显著事件重新尝试
+
+### Security
+- `feat(server): IP-level rate limit on POST /api/login` (`5b0cc61`) —
+  每 IP 每分钟 10 次登录尝试，超出 429 + Retry-After；in-memory Map，进程重启清零（demo 可接受）
+
+### Refactor / DX
+- `refactor: dedup PETTED_DURATION, drop dead field, centralize magic numbers` (`6394474`) —
+  CSS var `--petted-duration-ms` 与 reducer 的 BACK_TO_IDLE timer 共用同一常量；删 `useBackendSync` 里的 dead field
+- `feat(server): add hono logger + skip 404 retry on GET pet state` (`c4d347b`) —
+  请求级 method/path/status/耗时打印；GET 404 短路退出重试链
+- `feat: persist visualState + lastInteractionAt across reloads` (`d01cb31`) —
+  GET 响应恢复这两个字段（之前写死 'idle'），重载后 sleeping 计时上下文连续
+
+### Maintenance（本次新增，未提交）
+- 合并 `useMoodSync` 两个相同 deps 的 effect 为一个
+- 删除死代码 `useViewportSize`（全项目无引用）
+- 删除 `server/index.ts` JWT_SECRET 双重检查的死代码（`server/auth.ts` 已 fail-fast），
+  并把 auth.ts 的错误信息改友好（含生成命令提示）
+- 补 `.app-user` CSS（App.tsx 引用但 pet.css 缺定义）
+- `useBackendSync.flushPut` 改用 stateRef pattern，deps 列表 5 字段 → 0；schedulePut/flushHidden 引用稳定
+- `storage.ts:loadLocalState` 类型守卫补全（visualState 白名单 / position / velocity / lastInteractionAt）
+
+### 测试统计
+- **14 个测试文件 / 190 tests**（v0.1.0 末态 182 + 8 个新增：rate limit 3 + PUT race 1 + mood clamp 1 + GET 404 retry 3 + 1 重命名）
+- 全量回归时长：~16s（Node 22 / Windows 11）
+
+---
+
 ## v0.1.0 — 2026-08-01
 
 首个交付版本。完整实现评估题要求：注册登录 + 桌宠视觉（5 种状态机）+ 拖拽 + 物理下落 + 心情衰减 + 多标签同步 + 后端持久化，全部满足三条硬约束。

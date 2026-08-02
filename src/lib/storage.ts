@@ -12,9 +12,37 @@
  * 写入策略：每次成功 PUT 后立即 saveLocalState；mount 时 loadLocalState 立即同步
  * 应用（在 getPetState 异步返回前），让 UI 不闪。
  */
-import type { PetSnapshotBroadcast } from '@shared/types'
+import type { PetSnapshotBroadcast, VisualState } from '@shared/types'
 
 const STORAGE_KEY = 'pet_local_state'
+
+const ALLOWED_VISUAL_STATES: ReadonlySet<VisualState> = new Set([
+  'idle',
+  'dragging',
+  'falling',
+  'sleeping',
+  'petted',
+])
+
+function isValidBroadcast(parsed: unknown): parsed is PetSnapshotBroadcast {
+  if (typeof parsed !== 'object' || parsed === null) return false
+  const p = parsed as Record<string, unknown>
+  if (typeof p.visualState !== 'string' || !ALLOWED_VISUAL_STATES.has(p.visualState as VisualState)) {
+    return false
+  }
+  if (typeof p.position !== 'object' || p.position === null) return false
+  const pos = p.position as Record<string, unknown>
+  if (typeof pos.x !== 'number' || typeof pos.y !== 'number') return false
+  if (typeof p.velocity !== 'object' || p.velocity === null) return false
+  const vel = p.velocity as Record<string, unknown>
+  if (typeof vel.vx !== 'number' || typeof vel.vy !== 'number') return false
+  if (typeof p.moodSnapshot !== 'object' || p.moodSnapshot === null) return false
+  const mood = p.moodSnapshot as Record<string, unknown>
+  if (typeof mood.value !== 'number' || typeof mood.lastUpdated !== 'number') return false
+  if (typeof p.lastInteractionAt !== 'number') return false
+  if (typeof p.timestamp !== 'number') return false
+  return true
+}
 
 export function saveLocalState(state: PetSnapshotBroadcast): void {
   try {
@@ -28,18 +56,8 @@ export function loadLocalState(): PetSnapshotBroadcast | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (!raw) return null
-    const parsed = JSON.parse(raw) as PetSnapshotBroadcast
-    if (
-      typeof parsed !== 'object' ||
-      parsed == null ||
-      typeof parsed.position?.x !== 'number' ||
-      typeof parsed.position?.y !== 'number' ||
-      typeof parsed.moodSnapshot?.value !== 'number' ||
-      typeof parsed.moodSnapshot?.lastUpdated !== 'number' ||
-      typeof parsed.timestamp !== 'number'
-    ) {
-      return null
-    }
+    const parsed: unknown = JSON.parse(raw)
+    if (!isValidBroadcast(parsed)) return null
     return parsed
   } catch {
     return null
