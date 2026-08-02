@@ -3,6 +3,9 @@
  *
  * 在启动时构造运行时 DB 单例 + Store，再注入到 routes 工厂。
  * 测试代码不走这里：tests/core/api.*.test.ts 通过 buildApp() helper 构造 in-memory 实例。
+ *
+ * JWT_SECRET 缺失时的 fail-fast 由 server/auth.ts 在 module load 阶段处理
+ * （本文件 import 链：index → routes/auth → auth.ts，auth.ts 会先 throw/exit）。
  */
 import Database from 'better-sqlite3'
 import { serve } from '@hono/node-server'
@@ -17,13 +20,6 @@ const dbFile = process.env.DATABASE_FILE || 'dev.db'
 const db = new Database(dbFile)
 initSchema(db)
 const store = createStore(db)
-
-if (!process.env.JWT_SECRET) {
-  console.error(
-    'JWT_SECRET environment variable is required (see .env.example). Server will not start.',
-  )
-  process.exit(1)
-}
 
 const app = new Hono()
 

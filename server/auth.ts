@@ -16,9 +16,15 @@ import type { Context, Next } from 'hono'
 
 const jwtSecretInput = process.env.JWT_SECRET
 if (!jwtSecretInput) {
-  throw new Error(
-    'JWT_SECRET environment variable is required. Copy .env.example to .env and set it.',
+  // 在 module load 阶段 throw（fail-fast），server/index.ts import 本模块时即触发，
+  // 进程在 boot 前终止。错误信息友好打印到 stderr 让用户知道如何修复。
+  // server/index.ts 不再重复检查（auth.ts 的 throw 先发生，那段代码不可达）。
+  console.error(
+    '[server] JWT_SECRET environment variable is required.\n' +
+      'Copy .env.example to .env and set it. Generate one with:\n' +
+      '  node -e "console.log(require(\'crypto\').randomBytes(32).toString(\'hex\'))"',
   )
+  process.exit(1)
 }
 // 单独声明为 string，让所有后续函数能拿到 narrowed 类型
 // （直接对 process.env.X 做 narrowing 不会跨函数保留，因为 TS 视 env 在执行中可变）
