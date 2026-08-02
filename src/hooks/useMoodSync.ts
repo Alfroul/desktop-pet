@@ -50,15 +50,10 @@ export function useMoodSync(moodSnapshot: MoodSnapshot, options: UseMoodSyncOpti
   const compute = () => computeMood(moodSnapshot, getNow())
   const [currentMood, setCurrentMood] = useState<number>(compute)
 
-  // moodSnapshot 变化时立即重算，让互动 bump 立刻反映到 UI（不等下一秒 tick）。
+  // moodSnapshot/getNow 变化时立即重算（让互动 bump 立刻反映到 UI），
+  // 同时挂 1s tick 持续追衰减。衰减极慢（10/小时），1s 精度足够。
   useEffect(() => {
     setCurrentMood(compute())
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [moodSnapshot.value, moodSnapshot.lastUpdated, getNow])
-
-  // 1s tick：衰减极慢（10/小时 = 1/6 分钟），1s 精度足够。
-  // 依赖 moodSnapshot 是因为 compute 闭包捕获了它，bump 后必须重订阅才能算新值。
-  useEffect(() => {
     const timer = window.setInterval(() => setCurrentMood(compute()), 1000)
     return () => window.clearInterval(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
