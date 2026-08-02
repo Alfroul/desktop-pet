@@ -35,6 +35,7 @@ import type {
   PetSnapshotBroadcast,
   PetState,
   PetStateRequest,
+  PetStateResponse,
 } from '@shared/types'
 import {
   getPetState,
@@ -127,51 +128,75 @@ export function useBackendSync({ state, dispatch }: UseBackendSyncArgs): UseBack
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // ============ mount 流程：异步拉后端锚点 ============
+  // ============ mount 流程：异步拉后端锚点（指数退避重试）============
   useEffect(() => {
     let cancelled = false
+    let getRetryTimer: number | null = null
 
-    getPetState()
-      .then((resp) => {
-        if (cancelled) return
-        // 用 serverTime 对齐客户端时钟（避免客户端时钟漂移污染衰减基准）
-        const clientNow = Date.now()
-        serverTimeOffsetRef.current = resp.serverTime - clientNow
-        // serverTime 校正后的 lastUpdated：服务端时钟覆盖；客户端用对齐时间作为锚点
-        const anchoredSnapshot: MoodSnapshot = {
-          value: resp.mood.value,
-          lastUpdated: resp.mood.lastUpdated,
-        }
-        const broadcast = toBroadcast(
-          {
-            visualState: 'idle',
-            position: { x: resp.posX, y: resp.posY },
-            moodSnapshot: anchoredSnapshot,
-            lastInteractionAt: resp.serverTime,
-          },
-          resp.serverTime,
-        )
-        justHydratedRef.current = true
-        dispatch({ type: 'PERSISTED_STATE_LOADED', state: broadcast })
-        lastSyncedMoodAtRef.current = anchoredSnapshot.lastUpdated
-        prevVisualStateRef.current = 'idle'
-        saveLocalState(broadcast)
-      })
-      .catch((err: unknown) => {
-        if (cancelled) return
-        // 401 → 让 UnauthorizedError 冒泡到 AuthProvider（fetchJson 已清 token）
-        if (err instanceof UnauthorizedError) return
-        // 其他错误（网络断 / 5xx）：静默吞掉，UI 用 localStorage 兜底继续运行
-        // 下次显著事件会再次尝试 PUT，PUT 成功后即恢复
-      })
-      .finally(() => {
-        if (cancelled) return
-        readyRef.current = true
-        setHydrated(true)
-      })
+    const applyResponse = (resp: PetStateResponse) => {
+      if (cancelled) return
+      // 用 serverTime 对齐客户端时钟（避免客户端时钟漂移污染衰减基准）
+      const clientNow = Date.now()
+      serverTimeOffsetRef.current = resp.serverTime - clientNow
+      // serverTime 校正后的 lastUpdated：服务端时钟覆盖；客户端用对齐时间作为锚点
+      const anchoredSnapshot: MoodSnapshot = {
+        value: resp.mood.value,
+        lastUpdated: resp.mood.lastUpdated,
+      }
+      const broadcast = toBroadcast(
+        {
+          visualState: 'idle',
+          position: { x: resp.posX, y: resp.posY },
+          moodSnapshot: anchoredSnapshot,
+          lastInteractionAt: resp.serverTime,
+        },
+        resp.serverTime,
+      )
+      justHydratedRef.current = true
+      dispatch({ type: 'PERSISTED_STATE_LOADED', state: broadcast })
+      lastSyncedMoodAtRef.current = anchoredSnapshot.lastUpdated
+      prevVisualStateRef.current = 'idle'
+      saveLocalState(broadcast)
+    }
+
+    // 与 PUT 重试对称：500ms / 1s / 2s，最多 BACKEND_RETRY_MAX 次。
+    // 401 不重试，让 UnauthorizedError 冒泡到 AuthProvider（fetchJson 已清 token）。
+    // 重试用尽：静默吞掉，UI 用 localStorage 兜底继续运行；下次显著事件触发 PUT 时
+    // serverTimeOffset 仍为 0（fallback Date.now()）， PUT 成功后会重新对齐。
+    const attemptFetch = (attempt: number) => {
+      if (cancelled) return
+      getPetState()
+        .then((resp) => {
+          if (cancelled) return
+          applyResponse(resp)
+        })
+        .catch((err: unknown) => {
+          if (cancelled) return
+          if (err instanceof UnauthorizedError) return
+          if (attempt < BACKEND_RETRY_MAX) {
+            const delay = BACKEND_WRITE_DEBOUNCE_MS * Math.pow(2, attempt)
+            getRetryTimer = window.setTimeout(() => {
+              getRetryTimer = null
+              attemptFetch(attempt + 1)
+            }, delay)
+          }
+        })
+        .finally(() => {
+          if (cancelled) return
+          // 第一次 attempt 结束（无论成败）即标 ready：重试期间也允许用户用 localStorage 兜底交互
+          readyRef.current = true
+          setHydrated(true)
+        })
+    }
+
+    attemptFetch(0)
 
     return () => {
       cancelled = true
+      if (getRetryTimer !== null) {
+        clearTimeout(getRetryTimer)
+        getRetryTimer = null
+      }
       if (debounceTimerRef.current !== null) {
         clearTimeout(debounceTimerRef.current)
         debounceTimerRef.current = null
@@ -192,7 +217,12 @@ export function useBackendSync({ state, dispatch }: UseBackendSyncArgs): UseBack
       const resp = await putPetState(body)
       // 成功 → 重置重试计数；同步本地兜底
       retryCountRef.current = 0
-      pendingBodyRef.current = null
+      // 只在 pendingBodyRef 仍指向本次发送的 body 时清空。
+      // 飞行中到来的 schedulePut 可能把 pendingBodyRef 替换为更新的 body（含更新位置/心情），
+      // 此时不清空——新 body 是另一个未持久化状态，应保留给下一次 flush。
+      if (pendingBodyRef.current === body) {
+        pendingBodyRef.current = null
+      }
       const snapshot = toBroadcast(
         {
           visualState: state.visualState,
