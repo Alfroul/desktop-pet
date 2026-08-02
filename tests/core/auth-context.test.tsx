@@ -94,7 +94,7 @@ describe('Auth routing', () => {
   })
 
   it('successful login renders DesktopPet', async () => {
-    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+    const fetchMock = vi.fn(async (url: string, _init?: RequestInit) => {
       if (url === '/api/login') {
         return jsonResponse(200, {
           token: 'fresh-token',

@@ -87,7 +87,7 @@ describe('tabChannel (BroadcastChannel path)', () => {
 
   it('delivers messages between two channels on the same name', () => {
     const received: TabMessage[] = []
-    const channelA = createTabChannel((msg) => received.push(msg))
+    const _channelA = createTabChannel((msg) => received.push(msg))
     const channelB = createTabChannel(() => {})
 
     channelB.post({ kind: 'hello', tabId: 'b-id' })

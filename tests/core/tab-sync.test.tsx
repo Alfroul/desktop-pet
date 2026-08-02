@@ -207,7 +207,7 @@ describe('useTabSync', () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date(3000))
 
-    const apiA = renderHarness(
+    const _apiA = renderHarness(
       makeInitialState({
         position: { x: 700, y: 500 },
         moodSnapshot: { value: 95, lastUpdated: 2500 },

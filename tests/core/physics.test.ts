@@ -114,7 +114,6 @@ describe('stepPhysics — floor hit friction', () => {
       vy: 1000,
       settled: false,
     }
-    let floorHits = 0
     let prevVx = 2000
     for (let i = 0; i < 200; i++) {
       s = stepPhysics(s, 1 / 60, BOUNDS)

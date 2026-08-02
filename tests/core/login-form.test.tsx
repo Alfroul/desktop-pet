@@ -44,7 +44,7 @@ describe('LoginPanel', () => {
   })
 
   it('calls POST /api/login with username + password in login mode', async () => {
-    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+    const fetchMock = vi.fn(async (url: string, _init?: RequestInit) => {
       if (url === '/api/login') {
         return jsonResponse(200, {
           token: 't',

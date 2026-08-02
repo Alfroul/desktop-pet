@@ -150,6 +150,7 @@ export function useTabSync({ state, dispatch }: UseTabSyncArgs): UseTabSyncResul
       return
     }
     broadcastUpdate(state)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.visualState, state.moodSnapshot.lastUpdated, state.lastInteractionAt, broadcastUpdate])
 
   return { broadcastUpdate }

@@ -9,7 +9,7 @@
  *   - sendPetStateBeacon → 调用 fetch 且 keepalive: true（用 fetch keepalive 替代 sendBeacon）
  */
 // @vitest-environment jsdom
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { describe, it, expect, afterEach, vi } from 'vitest'
 import {
   getPetState,
   putPetState,

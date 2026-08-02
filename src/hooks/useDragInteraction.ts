@@ -137,7 +137,6 @@ export function useDragInteraction(
       const x = e.clientX - PET_SIZE / 2
       const y = e.clientY - PET_SIZE / 2
       const now = Date.now()
-      const startPos = startPosRef.current
       startPosRef.current = null
 
       if (!didMoveRef.current) {
