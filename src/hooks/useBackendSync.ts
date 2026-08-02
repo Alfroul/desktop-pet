@@ -114,6 +114,14 @@ export function useBackendSync({ state, dispatch }: UseBackendSyncArgs): UseBack
   // 防止 readyRef 设为 true 后第一次 effect 把"刚 GET 到的状态变化"误判为显著事件
   const justHydratedRef = useRef(false)
 
+  // 持有最新 state，让 flushPut / schedulePut / flushHidden 用空 deps 也能读到当前值。
+  // 避免每次 state 变化都重建这三个 callback（进而让 listeners effect 反复重订阅）。
+  // 渲染后立即同步，保证下次 timer/event 触发时拿到的是已提交的 state。
+  const stateRef = useRef(state)
+  useEffect(() => {
+    stateRef.current = state
+  })
+
   const getAlignedNow = useCallback(() => Date.now() + serverTimeOffsetRef.current, [])
 
   // ============ mount 流程：同步加载本地兜底（before paint，避免默认位置闪烁） ============
@@ -217,6 +225,7 @@ export function useBackendSync({ state, dispatch }: UseBackendSyncArgs): UseBack
 
   // ============ 显著事件 → debounced PUT ============
   const flushPut = useCallback(async () => {
+    const s = stateRef.current
     const body = pendingBodyRef.current
     if (body == null) return
     try {
@@ -229,12 +238,15 @@ export function useBackendSync({ state, dispatch }: UseBackendSyncArgs): UseBack
       if (pendingBodyRef.current === body) {
         pendingBodyRef.current = null
       }
+      // schedulePut 永远把所有字段都填进 body（无 partial 写入），故 body.posX / posY /
+      // moodValue 都非空。resp.visualState / mood / lastInteractionAt 来自服务端落库值，
+      // 是真相来源；position 用 body 的（与服务端一致），其余 state 字段作为最后兜底。
       const snapshot = toBroadcast(
         {
           visualState: resp.visualState,
-          position: { x: body.posX ?? state.position.x, y: body.posY ?? state.position.y },
+          position: { x: body.posX ?? s.position.x, y: body.posY ?? s.position.y },
           moodSnapshot: { value: resp.mood.value, lastUpdated: resp.mood.lastUpdated },
-          lastInteractionAt: resp.lastInteractionAt || state.lastInteractionAt,
+          lastInteractionAt: resp.lastInteractionAt || s.lastInteractionAt,
         },
         resp.serverTime,
       )
@@ -264,22 +276,23 @@ export function useBackendSync({ state, dispatch }: UseBackendSyncArgs): UseBack
         pendingBodyRef.current = null
       }
     }
-    // deps 完整覆盖闭包内引用的 state 字段；schedulePut 依赖 flushPut，会同步重建链路。
-    // 不依赖 readyRef / pendingBodyRef / retryCountRef / retryTimerRef / debounceTimerRef
-    // —— 它们都是 ref，变更不触发 useCallback 重建。
-  }, [state.visualState, state.position.x, state.position.y, state.moodSnapshot, state.lastInteractionAt])
+    // 空 deps：state 通过 stateRef 读，ref 变更不触发 callback 重建。
+    // flushPut 自引用（重试路径）安全：useCallback 第一次返回的函数引用稳定，
+    // 闭包内的 flushPut 指向自身（同一引用），重试时仍调到最新版。
+  }, [])
 
   const schedulePut = useCallback(() => {
+    const s = stateRef.current
     // 用当前对齐时间算"当前心情"（computeMood 内部用 lastUpdated 当锚点）
     const alignedNow = Date.now() + serverTimeOffsetRef.current
-    const currentMood = computeMood(state.moodSnapshot, alignedNow)
+    const currentMood = computeMood(s.moodSnapshot, alignedNow)
     pendingBodyRef.current = {
-      posX: state.position.x,
-      posY: state.position.y,
+      posX: s.position.x,
+      posY: s.position.y,
       moodValue: currentMood,
       // 持久化当前 visualState + lastInteractionAt，重载后能恢复 sleeping 计时上下文
-      visualState: state.visualState,
-      lastInteractionAt: state.lastInteractionAt,
+      visualState: s.visualState,
+      lastInteractionAt: s.lastInteractionAt,
     }
     // 重置重试计数（连续显著事件合并，给一个新的起点）
     if (retryTimerRef.current !== null) {
@@ -294,8 +307,10 @@ export function useBackendSync({ state, dispatch }: UseBackendSyncArgs): UseBack
       debounceTimerRef.current = null
       void flushPut()
     }, BACKEND_WRITE_DEBOUNCE_MS)
-  }, [state.moodSnapshot, state.position.x, state.position.y, state.visualState, state.lastInteractionAt, flushPut])
+  }, [flushPut])
 
+  // 仍需 state.visualState / state.moodSnapshot.lastUpdated 在 deps 里：
+  // 它们的变化正是触发本 effect 的信号源；schedulePut 现在稳定，不会反复重订阅。
   useEffect(() => {
     const prev = prevVisualStateRef.current
     prevVisualStateRef.current = state.visualState
@@ -321,30 +336,31 @@ export function useBackendSync({ state, dispatch }: UseBackendSyncArgs): UseBack
     const now = Date.now()
     if (now - lastHiddenFlushRef.current < BACKEND_HIDDEN_FLUSH_MIN_INTERVAL_MS) return
     lastHiddenFlushRef.current = now
+    const s = stateRef.current
     const alignedNow = now + serverTimeOffsetRef.current
-    const currentMood = computeMood(state.moodSnapshot, alignedNow)
+    const currentMood = computeMood(s.moodSnapshot, alignedNow)
     const body: PetStateRequest = {
-      posX: state.position.x,
-      posY: state.position.y,
+      posX: s.position.x,
+      posY: s.position.y,
       moodValue: currentMood,
-      visualState: state.visualState,
-      lastInteractionAt: state.lastInteractionAt,
+      visualState: s.visualState,
+      lastInteractionAt: s.lastInteractionAt,
     }
     // keepalive fetch：fire-and-forget；同时也刷一下本地兜底
     void sendPetStateBeacon(body)
     saveLocalState(
       toBroadcast(
         {
-          visualState: state.visualState,
-          position: state.position,
-          velocity: state.velocity,
-          moodSnapshot: state.moodSnapshot,
-          lastInteractionAt: state.lastInteractionAt,
+          visualState: s.visualState,
+          position: s.position,
+          velocity: s.velocity,
+          moodSnapshot: s.moodSnapshot,
+          lastInteractionAt: s.lastInteractionAt,
         },
         alignedNow,
       ),
     )
-  }, [state.visualState, state.position, state.velocity, state.moodSnapshot, state.lastInteractionAt])
+  }, [])
 
   useEffect(() => {
     const onVisibility = () => {
