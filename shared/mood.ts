@@ -10,7 +10,10 @@ import { MOOD_DECAY_PER_HOUR, MOOD_MIN, MOOD_MAX } from './constants'
 export function computeMood(snapshot: MoodSnapshot, now: number): number {
   const elapsedHours = (now - snapshot.lastUpdated) / 3_600_000
   const decayed = snapshot.value - elapsedHours * MOOD_DECAY_PER_HOUR
-  return Math.max(MOOD_MIN, decayed)
+  // 上界 clamp：客户端时钟比服务端早（serverTimeOffset 校正前）或时钟回退时，
+  // elapsed 为负会让 decayed > snapshot.value，可能超过 MOOD_MAX。下游 useBackendSync
+  // 会用这个值 PUT 后端，后端因 moodValue > MOOD_MAX 直接返回 400——钳掉这条路径。
+  return Math.min(MOOD_MAX, Math.max(MOOD_MIN, decayed))
 }
 
 export function makeSnapshot(currentValue: number, now: number): MoodSnapshot {

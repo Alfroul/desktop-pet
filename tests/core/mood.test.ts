@@ -18,11 +18,11 @@ describe('computeMood', () => {
     expect(computeMood(snapshot, 1234)).toBe(80)
   })
 
-  it('does not throw and does not clamp to MOOD_MAX on negative elapsed', () => {
+  it('clamps to MOOD_MAX on negative elapsed (clock skew / regression)', () => {
+    // 客户端时钟比服务端早（serverTimeOffset 校正前）或时钟回退时，elapsed 为负会让
+    // decayed > snapshot.value。这里必须 clamp 到 MOOD_MAX，否则下游 PUT 会被后端 400 拒绝。
     const snapshot = { value: 100, lastUpdated: 3_600_000 }
-    expect(() => computeMood(snapshot, 0)).not.toThrow()
-    const result = computeMood(snapshot, 0)
-    expect(result).toBeGreaterThanOrEqual(100)
+    expect(computeMood(snapshot, 0)).toBe(MOOD_MAX)
   })
 
   it('references MOOD_DECAY_PER_HOUR from constants (not hardcoded)', () => {
