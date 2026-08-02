@@ -39,6 +39,7 @@ import type {
 } from '@shared/types'
 import {
   getPetState,
+  HttpError,
   putPetState,
   sendPetStateBeacon,
   UnauthorizedError,
@@ -175,6 +176,9 @@ export function useBackendSync({ state, dispatch }: UseBackendSyncArgs): UseBack
         .catch((err: unknown) => {
           if (cancelled) return
           if (err instanceof UnauthorizedError) return
+          // 404 是确定性错误（pet_state 行被外部删除等），重试不会成功；直接放弃，
+          // UI 用 localStorage 兜底继续运行。下次显著事件触发 PUT 时会 UPSERT 重建行。
+          if (err instanceof HttpError && err.status === 404) return
           if (attempt < BACKEND_RETRY_MAX) {
             const delay = BACKEND_WRITE_DEBOUNCE_MS * Math.pow(2, attempt)
             getRetryTimer = window.setTimeout(() => {

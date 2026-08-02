@@ -21,6 +21,20 @@ export class UnauthorizedError extends Error {
   }
 }
 
+/**
+ * HTTP 非 2xx 错误（除 401 由 UnauthorizedError 占用外）。
+ * 保留 status 让上层做差异化处理（如 404 不重试、5xx 退避重试）。
+ */
+export class HttpError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message)
+    this.name = 'HttpError'
+  }
+}
+
 export async function fetchJson<T>(url: string, init: RequestInit = {}): Promise<T> {
   const token = getToken()
   const headers = new Headers(init.headers ?? {})
@@ -40,7 +54,7 @@ export async function fetchJson<T>(url: string, init: RequestInit = {}): Promise
     } catch {
       /* keep default message */
     }
-    throw new Error(message)
+    throw new HttpError(res.status, message)
   }
   return (await res.json()) as T
 }

@@ -8,6 +8,7 @@ import Database from 'better-sqlite3'
 import { serve } from '@hono/node-server'
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
+import { logger } from 'hono/logger'
 import { initSchema, createStore } from './db'
 import { createAuthRoutes } from './routes/auth'
 import { createPetRoutes } from './routes/pet'
@@ -25,6 +26,10 @@ if (!process.env.JWT_SECRET) {
 }
 
 const app = new Hono()
+
+// logger 中间件：dev 时打印每个请求的 method + path + status + 耗时，
+// 生产环境也保留（请求量不大，调试便利 > 性能损耗）。如需静音可注释此处。
+app.use('*', logger())
 
 app.use(
   '*',

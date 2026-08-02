@@ -38,6 +38,14 @@ vi.mock('../../src/lib/api', () => ({
       this.name = 'UnauthorizedError'
     }
   },
+  HttpError: class HttpError extends Error {
+    status: number
+    constructor(status: number, message: string) {
+      super(message)
+      this.name = 'HttpError'
+      this.status = status
+    }
+  },
 }))
 
 const storageMocks = vi.hoisted(() => ({
@@ -198,6 +206,32 @@ describe('useBackendSync', () => {
       // hydrated 应变 true（finally 分支），且 state 仍保持 localStorage 兜底
       expect(api.hydrated()).toBe(true)
       expect(api.getState().position).toEqual({ x: 100, y: 200 })
+    })
+
+    it('does NOT retry when getPetState rejects with 404 (deterministic error)', async () => {
+      // 404 = pet_state 行不存在（被外部删除等），重试 3 次也无意义；直接放弃并用 localStorage 兜底。
+      // 验证：getPetState 只被调用 1 次（不是 1 + BACKEND_RETRY_MAX = 4 次）。
+      vi.useFakeTimers()
+      vi.setSystemTime(new Date(20_000))
+      storageMocks.loadLocalState.mockReturnValue({
+        visualState: 'idle',
+        position: { x: 0, y: 0 },
+        velocity: { vx: 0, vy: 0 },
+        moodSnapshot: { value: 80, lastUpdated: 1000 },
+        lastInteractionAt: 1000,
+        timestamp: 1500,
+      })
+      const { HttpError } = await import('../../src/lib/api')
+      apiMocks.getPetState.mockRejectedValue(new HttpError(404, 'Pet state not found'))
+
+      const api = renderHarness(makeInitialState())
+
+      await act(async () => {
+        await vi.runAllTimersAsync()
+      })
+
+      expect(api.hydrated()).toBe(true)
+      expect(apiMocks.getPetState).toHaveBeenCalledTimes(1)
     })
 
     it('saves the server snapshot to localStorage after successful GET', async () => {
