@@ -76,7 +76,10 @@ describe('GET /api/pet/state', () => {
     // 客户端用同份纯函数算"当前心情"——应当已衰减
     const currentMood = computeMood(body.mood, body.serverTime)
     const expectedDecay = 2 * MOOD_DECAY_PER_HOUR
-    expect(currentMood).toBeCloseTo(100 - expectedDecay, 5)
+    // 容差 0.01：serverTime 与 mood.lastUpdated 都来自服务端 Date.now()，
+    // 但 UPDATE 到 GET 之间有几 ms 的真实间隔，会算出"多衰减一点点"。
+    // 用绝对容差而非 toBeCloseTo(x, 5)（0.5×10⁻⁵）以避免浮点漂移 flake。
+    expect(Math.abs(currentMood - (100 - expectedDecay))).toBeLessThan(0.01)
   })
 })
 
