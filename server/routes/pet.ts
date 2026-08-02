@@ -138,40 +138,56 @@ export function createPetRoutes(store: DbStore) {
       )
     }
 
-    const existing = store.getPetState(userId)
-    const now = Date.now()
-    const posX = body.posX ?? existing?.pos_x ?? 0
-    const posY = body.posY ?? existing?.pos_y ?? 0
-    const moodValue = body.moodValue ?? existing?.mood_value ?? MOOD_MAX
-    const moodUpdatedAt = body.moodValue !== undefined ? now : (existing?.mood_updated_at ?? now)
-    // 未传字段 fallback 到 existing（routes 层 fallback 比 SQL COALESCE 更可控——
-    // COALESCE 在 INSERT VALUES 里会先吃掉 DEFAULT 'idle'，导致 ON CONFLICT 失效）
-    const visualState = body.visualState ?? (existing?.visual_state ?? 'idle')
-    const lastInteractionAt = body.lastInteractionAt ?? (existing?.last_interaction_at ?? 0)
+    // 校验已经完成（上面所有 isFiniteNumber / typeof / 白名单 check），把字段提取到
+    // 类型确定的局部变量。原 body 字段是 unknown，进入下方事务闭包后 narrowing 失效，
+    // 直接用会在 store.upsertPetState 的 number 形参处报 TS 错误。
+    const inPosX = body.posX as number | undefined
+    const inPosY = body.posY as number | undefined
+    const inMoodValue = body.moodValue as number | undefined
+    const inVisualState = body.visualState as VisualState | undefined
+    const inLastInteractionAt = body.lastInteractionAt as number | undefined
 
-    store.upsertPetState(
-      userId,
-      posX,
-      posY,
-      moodValue,
-      moodUpdatedAt,
-      visualState,
-      lastInteractionAt,
-      now,
-    )
+    // SELECT + UPSERT + 重读必须在同一事务内，关闭并发 PUT 的 race window
+    // （例如 keepalive flush 与下一次显著事件的 debounced PUT 撞在一起）。
+    // better-sqlite3 的 transaction 是同步的，单条 PUT 仍是非并发的，但事务保证
+    // 两个并发请求各自看到对方的写入，后写入者基于"已落库的最新 existing"做 fallback。
+    const response = store.withTransaction(() => {
+      const existing = store.getPetState(userId)
+      const now = Date.now()
+      const posX = inPosX ?? existing?.pos_x ?? 0
+      const posY = inPosY ?? existing?.pos_y ?? 0
+      const moodValue = inMoodValue ?? existing?.mood_value ?? MOOD_MAX
+      const moodUpdatedAt = inMoodValue !== undefined ? now : (existing?.mood_updated_at ?? now)
+      // 未传字段 fallback 到 existing（routes 层 fallback 比 SQL COALESCE 更可控——
+      // COALESCE 在 INSERT VALUES 里会先吃掉 DEFAULT 'idle'，导致 ON CONFLICT 失效）
+      const visualState = inVisualState ?? (existing?.visual_state ?? 'idle')
+      const lastInteractionAt = inLastInteractionAt ?? (existing?.last_interaction_at ?? 0)
 
-    // 重读以拿到 COALESCE 后的真实落库值（未传字段保留旧值）
-    const updated = store.getPetState(userId)
-    const persistedVisualState = ALLOWED_VISUAL_STATES.has(updated!.visual_state as VisualState)
-      ? (updated!.visual_state as VisualState)
-      : 'idle'
+      store.upsertPetState(
+        userId,
+        posX,
+        posY,
+        moodValue,
+        moodUpdatedAt,
+        visualState,
+        lastInteractionAt,
+        now,
+      )
 
-    const response: PetStatePutResponse = {
-      mood: { value: moodValue, lastUpdated: moodUpdatedAt },
-      visualState: persistedVisualState,
-      lastInteractionAt: updated!.last_interaction_at,
-      serverTime: now,
-    }
+      // 重读以拿到 COALESCE 后的真实落库值（未传字段保留旧值）
+      const updated = store.getPetState(userId)!
+      const persistedVisualState = ALLOWED_VISUAL_STATES.has(updated.visual_state as VisualState)
+        ? (updated.visual_state as VisualState)
+        : 'idle'
+
+      const putResponse: PetStatePutResponse = {
+        mood: { value: moodValue, lastUpdated: moodUpdatedAt },
+        visualState: persistedVisualState,
+        lastInteractionAt: updated.last_interaction_at,
+        serverTime: now,
+      }
+      return putResponse
+    })
     return c.json<PetStatePutResponse>(response)
   })
 
