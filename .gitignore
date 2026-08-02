@@ -6,3 +6,6 @@ dev.db-journal
 .DS_Store
 *.log
 .claude/
+
+# 评估题原文（参考资料，不属于交付物）
+评估题.md
