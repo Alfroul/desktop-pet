@@ -97,7 +97,7 @@ desktop-pet/
 │   ├── db.ts            # better-sqlite3
 │   ├── schema.sql
 │   └── index.ts         # 启动入口
-├── tests/core/          # 14 个测试文件 / 182 tests
+├── tests/core/          # 14 个测试文件 / 190 tests
 ├── docs/
 │   ├── adr/             # 7 个 ADR
 │   ├── plans/           # 详细设计（中文）

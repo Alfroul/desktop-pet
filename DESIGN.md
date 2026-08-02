@@ -66,5 +66,5 @@
 - **`shared/`** — 前后端共享纯逻辑内核（mood / physics / constants / types），vite alias + tsconfig paths 同时被两端 `import '@shared/*'`，从根本上消除前后端类型漂移
 - **`src/`** — React 前端：组件 + hooks（reducer / 拖拽 / 物理 / 心情 / 标签 / 后端 sync）+ lib
 - **`server/`** — Hono 后端：`auth.ts`（JWT + bcrypt）+ `routes/{auth,pet}.ts` + `db.ts`（better-sqlite3）
-- **`tests/core/`** — 14 个测试文件 / 182 tests：纯函数层 + reducer 层 + API 集成 + hooks 集成 + UI
+- **`tests/core/`** — 14 个测试文件 / 190 tests：纯函数层 + reducer 层 + API 集成 + hooks 集成 + UI
 - **`docs/adr/`** — 7 个 ADR 记录所有重要决策（含本评估题特别关心的 BroadcastChannel / 心情衰减 / 手写物理 / keepalive flush）
