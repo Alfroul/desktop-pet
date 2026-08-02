@@ -6,8 +6,9 @@
  *   不在后端算衰减；客户端用 `computeMood(snapshot, serverTime)` 自行计算。
  *
  * PUT 关键点：
- *   - body 是 partial：`{ posX?, posY?, moodValue? }`
+ *   - body 是 partial：`{ posX?, posY?, moodValue?, visualState?, lastInteractionAt? }`
  *   - 服务端用 `Date.now()` 覆盖 mood_updated_at（**不信任客户端时钟**）
+ *   - 未传的字段由 SQL 层 COALESCE 保留旧值
  *   - UPSERT 写入；返回最终落库的 snapshot + serverTime 作为"真相来源"
  */
 import { Hono } from 'hono'
@@ -18,17 +19,32 @@ import type {
   ErrorResponse,
   PetStatePutResponse,
   PetStateResponse,
+  VisualState,
 } from '@shared/types'
 
 interface PetPutBody {
   posX?: unknown
   posY?: unknown
   moodValue?: unknown
+  visualState?: unknown
+  lastInteractionAt?: unknown
 }
 
 function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value)
 }
+
+/**
+ * 受服务端信任的客户端 visualState 白名单。其他字符串（含恶意构造）→ 400。
+ * 持久化下来后客户端会用这个值恢复 sleeping 计时上下文。
+ */
+const ALLOWED_VISUAL_STATES: ReadonlySet<VisualState> = new Set([
+  'idle',
+  'dragging',
+  'falling',
+  'sleeping',
+  'petted',
+])
 
 /**
  * 服务端对 posX / posY 的硬上限。客户端 useDragInteraction 已 clamp 到视口，
@@ -46,10 +62,17 @@ export function createPetRoutes(store: DbStore) {
     if (!row) {
       return c.json<ErrorResponse>({ error: 'Pet state not found' }, 404)
     }
+    // row.visual_state 来自 schema DEFAULT 'idle' 或 client PUT 的合法值；
+    // cast 前用白名单 double-check，防 DB 数据被外部直接改坏。
+    const visualState = ALLOWED_VISUAL_STATES.has(row.visual_state as VisualState)
+      ? (row.visual_state as VisualState)
+      : 'idle'
     const response: PetStateResponse = {
       posX: row.pos_x,
       posY: row.pos_y,
       mood: { value: row.mood_value, lastUpdated: row.mood_updated_at },
+      visualState,
+      lastInteractionAt: row.last_interaction_at,
       serverTime: Date.now(),
     }
     return c.json(response)
@@ -93,6 +116,27 @@ export function createPetRoutes(store: DbStore) {
         400,
       )
     }
+    if (
+      body.visualState !== undefined &&
+      (typeof body.visualState !== 'string' || !ALLOWED_VISUAL_STATES.has(body.visualState as VisualState))
+    ) {
+      return c.json<ErrorResponse>(
+        { error: 'visualState must be one of idle/dragging/falling/sleeping/petted' },
+        400,
+      )
+    }
+    if (body.lastInteractionAt !== undefined && !isFiniteNumber(body.lastInteractionAt)) {
+      return c.json<ErrorResponse>(
+        { error: 'lastInteractionAt must be a finite number' },
+        400,
+      )
+    }
+    if (typeof body.lastInteractionAt === 'number' && body.lastInteractionAt < 0) {
+      return c.json<ErrorResponse>(
+        { error: 'lastInteractionAt must be non-negative' },
+        400,
+      )
+    }
 
     const existing = store.getPetState(userId)
     const now = Date.now()
@@ -100,11 +144,32 @@ export function createPetRoutes(store: DbStore) {
     const posY = body.posY ?? existing?.pos_y ?? 0
     const moodValue = body.moodValue ?? existing?.mood_value ?? MOOD_MAX
     const moodUpdatedAt = body.moodValue !== undefined ? now : (existing?.mood_updated_at ?? now)
+    // 未传字段 fallback 到 existing（routes 层 fallback 比 SQL COALESCE 更可控——
+    // COALESCE 在 INSERT VALUES 里会先吃掉 DEFAULT 'idle'，导致 ON CONFLICT 失效）
+    const visualState = body.visualState ?? (existing?.visual_state ?? 'idle')
+    const lastInteractionAt = body.lastInteractionAt ?? (existing?.last_interaction_at ?? 0)
 
-    store.upsertPetState(userId, posX, posY, moodValue, moodUpdatedAt, now)
+    store.upsertPetState(
+      userId,
+      posX,
+      posY,
+      moodValue,
+      moodUpdatedAt,
+      visualState,
+      lastInteractionAt,
+      now,
+    )
+
+    // 重读以拿到 COALESCE 后的真实落库值（未传字段保留旧值）
+    const updated = store.getPetState(userId)
+    const persistedVisualState = ALLOWED_VISUAL_STATES.has(updated!.visual_state as VisualState)
+      ? (updated!.visual_state as VisualState)
+      : 'idle'
 
     const response: PetStatePutResponse = {
       mood: { value: moodValue, lastUpdated: moodUpdatedAt },
+      visualState: persistedVisualState,
+      lastInteractionAt: updated!.last_interaction_at,
       serverTime: now,
     }
     return c.json<PetStatePutResponse>(response)

@@ -234,6 +234,69 @@ describe('PUT /api/pet/state', () => {
     // 服务端必须用 Date.now()，绝不能是 0
     expect(body.mood.lastUpdated).toBeGreaterThan(Date.now() - 5_000)
   })
+
+  it('persists visualState + lastInteractionAt; GET round-trips them', async () => {
+    const res = await testApp.app.request('/api/pet/state', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', ...bearer(token) },
+      body: JSON.stringify({
+        visualState: 'sleeping',
+        lastInteractionAt: 12_345,
+      }),
+    })
+    expect(res.status).toBe(200)
+    const putBody = (await res.json()) as {
+      visualState: string
+      lastInteractionAt: number
+    }
+    expect(putBody.visualState).toBe('sleeping')
+    expect(putBody.lastInteractionAt).toBe(12_345)
+
+    // GET 验证持久化（不只存在内存）
+    const getRes = await testApp.app.request('/api/pet/state', { headers: bearer(token) })
+    const getBody = (await getRes.json()) as {
+      visualState: string
+      lastInteractionAt: number
+    }
+    expect(getBody.visualState).toBe('sleeping')
+    expect(getBody.lastInteractionAt).toBe(12_345)
+  })
+
+  it('omitting visualState on PUT preserves previous value (COALESCE)', async () => {
+    // 先 PUT sleeping
+    await testApp.app.request('/api/pet/state', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', ...bearer(token) },
+      body: JSON.stringify({ visualState: 'sleeping' }),
+    })
+    // 再 PUT 心情（不传 visualState）→ sleeping 应保留
+    const res = await testApp.app.request('/api/pet/state', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', ...bearer(token) },
+      body: JSON.stringify({ moodValue: 50 }),
+    })
+    expect(res.status).toBe(200)
+    const body = (await res.json()) as { visualState: string }
+    expect(body.visualState).toBe('sleeping')
+  })
+
+  it('rejects unknown visualState with 400', async () => {
+    const res = await testApp.app.request('/api/pet/state', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', ...bearer(token) },
+      body: JSON.stringify({ visualState: 'flying' }),
+    })
+    expect(res.status).toBe(400)
+  })
+
+  it('rejects negative lastInteractionAt with 400', async () => {
+    const res = await testApp.app.request('/api/pet/state', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', ...bearer(token) },
+      body: JSON.stringify({ lastInteractionAt: -1 }),
+    })
+    expect(res.status).toBe(400)
+  })
 })
 
 /**

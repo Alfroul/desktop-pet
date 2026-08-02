@@ -71,6 +71,8 @@ function makeGetResponse(overrides: Partial<PetStateResponse> = {}): PetStateRes
     posX: 200,
     posY: 300,
     mood: { value: 90, lastUpdated: 5000 },
+    visualState: 'idle',
+    lastInteractionAt: 5000,
     serverTime: 5500,
     ...overrides,
   }
@@ -79,6 +81,8 @@ function makeGetResponse(overrides: Partial<PetStateResponse> = {}): PetStateRes
 function makePutResponse(overrides: Partial<PetStatePutResponse> = {}): PetStatePutResponse {
   return {
     mood: { value: 92, lastUpdated: 6000 },
+    visualState: 'idle',
+    lastInteractionAt: 6000,
     serverTime: 6000,
     ...overrides,
   }

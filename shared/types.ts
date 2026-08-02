@@ -74,21 +74,31 @@ export type TabId = string
 
 /**
  * 后端 API 响应：GET /api/pet/state
+ *
+ * visualState / lastInteractionAt 为持久化扩展字段（之前客户端写死 'idle'，
+ * 现在从后端恢复，让重载后 sleeping/petted 计时上下文连续）。
  */
 export interface PetStateResponse {
   posX: number
   posY: number
   mood: MoodSnapshot
+  visualState: VisualState
+  lastInteractionAt: number
   serverTime: number
 }
 
 /**
  * 后端 API 请求：PUT /api/pet/state
+ *
+ * 全部字段可选 —— PUT 可以只更新位置（拖拽释放）或只更新心情（互动 bump）。
+ * 服务端 COALESCE 处理：未传的字段保留旧值。
  */
 export interface PetStateRequest {
-  posX: number
-  posY: number
-  moodValue: number
+  posX?: number
+  posY?: number
+  moodValue?: number
+  visualState?: VisualState
+  lastInteractionAt?: number
 }
 
 /**
@@ -96,6 +106,8 @@ export interface PetStateRequest {
  */
 export interface PetStatePutResponse {
   mood: MoodSnapshot
+  visualState: VisualState
+  lastInteractionAt: number
   serverTime: number
 }
 

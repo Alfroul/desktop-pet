@@ -143,19 +143,21 @@ export function useBackendSync({ state, dispatch }: UseBackendSyncArgs): UseBack
         value: resp.mood.value,
         lastUpdated: resp.mood.lastUpdated,
       }
+      // 用持久化的 visualState / lastInteractionAt 恢复，不再写死 'idle'。
+      // 这样重载后 sleeping 计时上下文能延续；fallback 'idle' / serverTime 是防御。
       const broadcast = toBroadcast(
         {
-          visualState: 'idle',
+          visualState: resp.visualState,
           position: { x: resp.posX, y: resp.posY },
           moodSnapshot: anchoredSnapshot,
-          lastInteractionAt: resp.serverTime,
+          lastInteractionAt: resp.lastInteractionAt || resp.serverTime,
         },
         resp.serverTime,
       )
       justHydratedRef.current = true
       dispatch({ type: 'PERSISTED_STATE_LOADED', state: broadcast })
       lastSyncedMoodAtRef.current = anchoredSnapshot.lastUpdated
-      prevVisualStateRef.current = 'idle'
+      prevVisualStateRef.current = resp.visualState
       saveLocalState(broadcast)
     }
 
@@ -225,10 +227,10 @@ export function useBackendSync({ state, dispatch }: UseBackendSyncArgs): UseBack
       }
       const snapshot = toBroadcast(
         {
-          visualState: state.visualState,
-          position: { x: body.posX, y: body.posY },
+          visualState: resp.visualState,
+          position: { x: body.posX ?? state.position.x, y: body.posY ?? state.position.y },
           moodSnapshot: { value: resp.mood.value, lastUpdated: resp.mood.lastUpdated },
-          lastInteractionAt: state.lastInteractionAt,
+          lastInteractionAt: resp.lastInteractionAt || state.lastInteractionAt,
         },
         resp.serverTime,
       )
@@ -268,6 +270,9 @@ export function useBackendSync({ state, dispatch }: UseBackendSyncArgs): UseBack
       posX: state.position.x,
       posY: state.position.y,
       moodValue: currentMood,
+      // 持久化当前 visualState + lastInteractionAt，重载后能恢复 sleeping 计时上下文
+      visualState: state.visualState,
+      lastInteractionAt: state.lastInteractionAt,
     }
     // 重置重试计数（连续显著事件合并，给一个新的起点）
     if (retryTimerRef.current !== null) {
@@ -282,7 +287,7 @@ export function useBackendSync({ state, dispatch }: UseBackendSyncArgs): UseBack
       debounceTimerRef.current = null
       void flushPut()
     }, BACKEND_WRITE_DEBOUNCE_MS)
-  }, [state.moodSnapshot, state.position.x, state.position.y, flushPut])
+  }, [state.moodSnapshot, state.position.x, state.position.y, state.visualState, state.lastInteractionAt, flushPut])
 
   useEffect(() => {
     const prev = prevVisualStateRef.current
@@ -315,6 +320,8 @@ export function useBackendSync({ state, dispatch }: UseBackendSyncArgs): UseBack
       posX: state.position.x,
       posY: state.position.y,
       moodValue: currentMood,
+      visualState: state.visualState,
+      lastInteractionAt: state.lastInteractionAt,
     }
     // keepalive fetch：fire-and-forget；同时也刷一下本地兜底
     void sendPetStateBeacon(body)

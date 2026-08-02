@@ -35,6 +35,8 @@ export interface PetStateRow {
   pos_y: number
   mood_value: number
   mood_updated_at: number
+  visual_state: string
+  last_interaction_at: number
   updated_at: number
 }
 
@@ -50,6 +52,8 @@ export interface DbStore {
     posY: number,
     moodValue: number,
     moodUpdatedAt: number,
+    visualState: string,
+    lastInteractionAt: number,
     updatedAt: number,
   ): void
   /**
@@ -59,9 +63,27 @@ export interface DbStore {
   withTransaction<T>(fn: () => T): T
 }
 
+/**
+ * 检查表中是否已存在指定列。SQLite 没有 ADD COLUMN IF NOT EXISTS，需手动 PRAGMA 检查。
+ * 用于 dev.db 已存在（schema 旧版本）时的幂等 migration。
+ */
+function hasColumn(db: DatabaseType, table: string, column: string): boolean {
+  const rows = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]
+  return rows.some((r) => r.name === column)
+}
+
 export function initSchema(db: DatabaseType): void {
   const schemaPath = path.resolve(__dirname, 'schema.sql')
   db.exec(readFileSync(schemaPath, 'utf-8'))
+  // Migration：旧 dev.db 没有 visual_state / last_interaction_at，幂等补上
+  if (!hasColumn(db, 'pet_state', 'visual_state')) {
+    db.exec(`ALTER TABLE pet_state ADD COLUMN visual_state TEXT NOT NULL DEFAULT 'idle'`)
+  }
+  if (!hasColumn(db, 'pet_state', 'last_interaction_at')) {
+    db.exec(
+      `ALTER TABLE pet_state ADD COLUMN last_interaction_at INTEGER NOT NULL DEFAULT 0`,
+    )
+  }
 }
 
 export function createStore(db: DatabaseType): DbStore {
@@ -73,20 +95,23 @@ export function createStore(db: DatabaseType): DbStore {
   )
   const stmtFindUserById = db.prepare('SELECT id, username FROM users WHERE id = ? LIMIT 1')
   const stmtGetPetState = db.prepare(
-    'SELECT user_id, pos_x, pos_y, mood_value, mood_updated_at, updated_at FROM pet_state WHERE user_id = ? LIMIT 1',
+    'SELECT user_id, pos_x, pos_y, mood_value, mood_updated_at, visual_state, last_interaction_at, updated_at FROM pet_state WHERE user_id = ? LIMIT 1',
   )
   const stmtInitPetState = db.prepare(
-    `INSERT INTO pet_state (user_id, pos_x, pos_y, mood_value, mood_updated_at, updated_at)
-     VALUES (?, 0, 0, 100, ?, ?)`,
+    `INSERT INTO pet_state (user_id, pos_x, pos_y, mood_value, mood_updated_at, visual_state, last_interaction_at, updated_at)
+     VALUES (?, 0, 0, 100, ?, 'idle', 0, ?)`,
   )
+  // routes 层已 SELECT existing 并把未传字段 fallback 到旧值，stmt 只负责写入
   const stmtUpsertPetState = db.prepare(
-    `INSERT INTO pet_state (user_id, pos_x, pos_y, mood_value, mood_updated_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?)
+    `INSERT INTO pet_state (user_id, pos_x, pos_y, mood_value, mood_updated_at, visual_state, last_interaction_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(user_id) DO UPDATE SET
        pos_x = excluded.pos_x,
        pos_y = excluded.pos_y,
        mood_value = excluded.mood_value,
        mood_updated_at = excluded.mood_updated_at,
+       visual_state = excluded.visual_state,
+       last_interaction_at = excluded.last_interaction_at,
        updated_at = excluded.updated_at`,
   )
 
@@ -102,8 +127,17 @@ export function createStore(db: DatabaseType): DbStore {
     initPetState: (userId, moodUpdatedAt, updatedAt) => {
       stmtInitPetState.run(userId, moodUpdatedAt, updatedAt)
     },
-    upsertPetState: (userId, posX, posY, moodValue, moodUpdatedAt, updatedAt) => {
-      stmtUpsertPetState.run(userId, posX, posY, moodValue, moodUpdatedAt, updatedAt)
+    upsertPetState: (userId, posX, posY, moodValue, moodUpdatedAt, visualState, lastInteractionAt, updatedAt) => {
+      stmtUpsertPetState.run(
+        userId,
+        posX,
+        posY,
+        moodValue,
+        moodUpdatedAt,
+        visualState,
+        lastInteractionAt,
+        updatedAt,
+      )
     },
     withTransaction: (fn) => db.transaction(fn)(),
   }
