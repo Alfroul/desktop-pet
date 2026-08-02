@@ -33,7 +33,6 @@ export interface TabChannel {
 
 interface StoragePayload {
   msg: TabMessage
-  t: number
 }
 
 function createTabId(): TabId {
@@ -84,7 +83,7 @@ export function createTabChannel(onMessage: (msg: TabMessage) => void): TabChann
   return {
     tabId,
     post: (msg) => {
-      const payload: StoragePayload = { msg, t: Date.now() }
+      const payload: StoragePayload = { msg }
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(payload))
         localStorage.removeItem(STORAGE_KEY)

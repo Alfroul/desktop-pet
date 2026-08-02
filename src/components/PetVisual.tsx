@@ -5,7 +5,7 @@
  * 外层 <button> 承载点击与拖拽（pointer events 由 useDragInteraction 注入）。
  */
 import type { PetPosition, VisualState } from '@shared/types'
-import { PET_SIZE } from '@shared/constants'
+import { PET_SIZE, PETTED_DURATION_MS } from '@shared/constants'
 
 export type MoodLevel = 'low' | 'mid' | 'high'
 
@@ -47,6 +47,9 @@ export function PetVisual({
         transform: `translate(${position.x}px, ${position.y}px)`,
         width: PET_SIZE,
         height: PET_SIZE,
+        // 注入 CSS variable，让 .pet-petted 动画时长与 reducer 的 BACK_TO_IDLE
+        // timer 同源（constants.ts:PETTED_DURATION_MS），避免硬编码两处不同步。
+        ['--petted-duration-ms' as string]: `${PETTED_DURATION_MS}ms`,
       }}
     >
       <span className="pet-emoji" aria-hidden="true">🐱</span>

@@ -20,6 +20,10 @@ export const FLOOR_HIT_VX_FACTOR = 0.5
 
 // 同步节流 / 后端写入节流
 export const DRAG_BROADCAST_INTERVAL_MS = 50
+// 拖拽本地 dispatch 节流：60fps 用户体验足够，再高反而让 reducer 串行处理负担加大。
+export const DRAG_MOVE_THROTTLE_MS = 16
+// 累计位移 < 此阈值视为单击（互动 bump），≥ 此阈值视为拖拽（释放下落）。
+export const CLICK_THRESHOLD_PX = 5
 
 /**
  * 显著事件白名单（约束 1 核心）
@@ -48,6 +52,10 @@ export const BACKEND_HIDDEN_FLUSH_MIN_INTERVAL_MS = 1000
 // 视觉
 export const PET_SIZE = 80
 export const SLEEP_TIMEOUT_MS = 30_000
+// petted 视觉状态持续时间：reducer 的 BACK_TO_IDLE timer 与 CSS .pet-petted 动画
+// 必须同源，否则状态/动画不同步。CSS 通过 var(--petted-duration-ms) 读取此值
+// （PetVisual 在 inline style 注入，避免硬编码两处）。
+export const PETTED_DURATION_MS = 1000
 
 // 多标签同步
 export const BROADCAST_CHANNEL_NAME = 'desktop-pet-sync'

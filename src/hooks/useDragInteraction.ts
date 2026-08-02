@@ -18,14 +18,16 @@
  * 把当前 state 广播出去。callback 由调用方包装（拿到最新 state 后调 broadcastUpdate）。
  */
 import { useCallback, useEffect, useRef } from 'react'
-import { DRAG_BROADCAST_INTERVAL_MS, PET_SIZE } from '@shared/constants'
+import {
+  CLICK_THRESHOLD_PX,
+  DRAG_BROADCAST_INTERVAL_MS,
+  DRAG_MOVE_THROTTLE_MS,
+  PET_SIZE,
+} from '@shared/constants'
 import { sampleDragVelocity } from '@shared/physics'
 import { getPhysicsBounds } from '../lib/viewport'
 import type { PetAction } from './usePetReducer'
 import type { PetPosition } from '@shared/types'
-
-const MOVE_THROTTLE_MS = 16 // ~60fps
-const CLICK_THRESHOLD_PX = 5 // 累计位移 < 5px 视为单击
 
 interface PositionSample {
   x: number
@@ -110,7 +112,7 @@ export function useDragInteraction(
       ) {
         didMoveRef.current = true
       }
-      if (now - lastDispatchRef.current >= MOVE_THROTTLE_MS) {
+      if (now - lastDispatchRef.current >= DRAG_MOVE_THROTTLE_MS) {
         lastDispatchRef.current = now
         dispatch({ type: 'DRAG_MOVE', position: clampToViewport(x, y), timestamp: now })
       }

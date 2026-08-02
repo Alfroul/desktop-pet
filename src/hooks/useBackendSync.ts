@@ -260,7 +260,10 @@ export function useBackendSync({ state, dispatch }: UseBackendSyncArgs): UseBack
         pendingBodyRef.current = null
       }
     }
-  }, [state.visualState, state.lastInteractionAt])
+    // deps 完整覆盖闭包内引用的 state 字段；schedulePut 依赖 flushPut，会同步重建链路。
+    // 不依赖 readyRef / pendingBodyRef / retryCountRef / retryTimerRef / debounceTimerRef
+    // —— 它们都是 ref，变更不触发 useCallback 重建。
+  }, [state.visualState, state.position.x, state.position.y, state.moodSnapshot, state.lastInteractionAt])
 
   const schedulePut = useCallback(() => {
     // 用当前对齐时间算"当前心情"（computeMood 内部用 lastUpdated 当锚点）

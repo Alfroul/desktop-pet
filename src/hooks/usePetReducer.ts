@@ -28,7 +28,7 @@
  *   - reducer 永远不"重广播"（避免环路）—— useTabSync 监听 state 变化自行决定广播时机
  */
 import { useEffect, useReducer } from 'react'
-import { SETTLE_THRESHOLD, SLEEP_TIMEOUT_MS } from '@shared/constants'
+import { PETTED_DURATION_MS, SETTLE_THRESHOLD, SLEEP_TIMEOUT_MS } from '@shared/constants'
 import { applyMoodDelta } from '@shared/mood'
 import { clampPosition, stepPhysics, type PhysicsBounds } from '@shared/physics'
 import type {
@@ -50,8 +50,6 @@ export type PetAction =
   | { type: 'BACK_TO_IDLE' }
   | { type: 'PERSISTED_STATE_LOADED'; state: PetSnapshotBroadcast }
   | { type: 'TAB_UPDATE'; state: PetSnapshotBroadcast }
-
-const PETTED_DURATION_MS = 1000
 
 function isVelocityNearZero(v: PetVelocity): boolean {
   return Math.abs(v.vx) < SETTLE_THRESHOLD && Math.abs(v.vy) < SETTLE_THRESHOLD

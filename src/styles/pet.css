@@ -107,7 +107,8 @@ body {
 }
 
 .pet-petted {
-  animation: pet-happy 1s ease-in-out 1;
+  /* 与 shared/constants.ts:PETTED_DURATION_MS 同源；由 PetVisual inline style 注入 */
+  animation: pet-happy var(--petted-duration-ms, 1000ms) ease-in-out 1;
 }
 
 @keyframes pet-happy {
